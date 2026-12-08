@@ -157,7 +157,7 @@ function XAccount({ onAccount }: { onAccount: (account: AccountState['account'],
           : state.collecting
             ? 'Reading your timeline. The first edition takes a minute or two.'
             : account && state.signedOut
-              ? 'X ended this session, so no new posts are being collected. Sign in again to resume.'
+              ? 'Buzz Board is signed out of X, so no new posts are being collected. Sign in again to resume.'
               : account
                 ? 'Buzz Board reads this account’s timeline every hour. To use a different X account, connect another one below.'
                 : 'Connecting opens a Chrome window on this computer, where you sign in to X yourself. Buzz Board never sees your password.'}

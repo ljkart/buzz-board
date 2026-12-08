@@ -565,7 +565,7 @@ export default function App() {
 
       {isSignedOut && (
         <p className="notice" role="alert">
-          <strong>This edition is not updating.</strong> X signed Buzz Board out, so no new posts are being collected.
+          <strong>This edition is not updating.</strong> Buzz Board is signed out of X, so no new posts are being collected.
           <button type="button" className="text-button" onClick={() => show('settings')}>
             Sign in again in Settings
           </button>

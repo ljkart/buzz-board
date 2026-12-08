@@ -18,7 +18,8 @@
     "collect": "node server/main.ts collect",
     "serve": "node server/main.ts serve",
     "writer": "node server/main.ts writer",
-    "publish-edition": "node server/main.ts publish"
+    "publish-edition": "node server/main.ts publish",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

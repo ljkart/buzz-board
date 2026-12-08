@@ -5,6 +5,47 @@ lays them out with headlines, summaries and sections, so you can catch up and st
 
 It runs on your own computer. There is no hosted service and no account with Buzz Board.
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+![Node 24+](https://img.shields.io/badge/node-24%2B-black.svg)
+![Runs locally](https://img.shields.io/badge/runs-locally-black.svg)
+
+![The Buzz Board front page: a lead story, secondary stories and sections, with what is new marked](docs/screenshots/front-page-light.png)
+
+<p align="center">
+  <a href="#try-it-in-two-minutes">Try it</a> ·
+  <a href="#getting-started">Connect your timeline</a> ·
+  <a href="#before-you-use-it">Privacy and X's terms</a> ·
+  <a href="#how-it-works">How it works</a>
+</p>
+
+## A look around
+
+| Open a story | Dark, following your system |
+| --- | --- |
+| ![A story open in the reader, with its summary, why it matters and the source posts one tab away](docs/screenshots/story-light.png) | ![The front page in dark mode](docs/screenshots/front-page-dark.png) |
+
+<p align="center">
+  <img src="docs/screenshots/phone-front-page.png" width="300" alt="The front page on a phone" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/phone-story.png" width="300" alt="A story open on a phone, in dark mode" />
+</p>
+
+The screenshots show the built-in demo edition, not a real timeline.
+
+## Try it in two minutes
+
+You can look at Buzz Board before connecting anything. With [Node.js 24+](https://nodejs.org) installed:
+
+```bash
+git clone https://github.com/ljkart/buzz-board.git
+cd buzz-board
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Without the local server running, the app shows a demo edition with sample stories.
+When you want your own timeline, follow [Getting started](#getting-started).
+
 ## What it does
 
 - **Stories, not posts.** Posts about the same thing become one story with a headline and summary. The source
@@ -60,11 +101,12 @@ npm run dev
 Open the address it prints, press **Connect X account**, and sign in to X in the Chrome window that opens. The
 window closes by itself and the first edition appears a minute or two later.
 
-Without the server running, the app shows a demo edition made of invented stories.
+The account menu at the top right shows which X account is connected and whether it is signed in. **Sign out**
+there ends the X session in Buzz Board's own Chrome profile; your everyday Chrome is not touched.
 
 ## Choosing who writes the stories
 
-Open **Settings** (the gear icon).
+Open **Settings** from the account menu at the top right.
 
 | Writer | Cost | Where post text goes | Notes |
 | --- | --- | --- | --- |
@@ -86,6 +128,7 @@ Settings shows an estimated price per edition for each model.
 | `npm run publish-edition` | Writes a new edition from posts already collected |
 | `npm run build` | Type-checks and builds the app |
 | `npm run lint` | Lints the code |
+| `npm run screenshots` | Retakes the README screenshots from the demo edition |
 
 ## Configuration
 
