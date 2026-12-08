@@ -1,5 +1,5 @@
 import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Sun, Zap } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccountMenu } from './components/AccountMenu'
 import type { AccountStatus, XAccount } from './components/AccountMenu'
 import { EditionProgress } from './components/EditionProgress'
@@ -10,6 +10,8 @@ import { Story } from './components/Story'
 import { allStories, edition, isNextEdition, signedOut, source } from './data/edition'
 import type { Story as StoryData } from './data/edition'
 import { pickForBudget, totalMinutes } from './lib/budget'
+import { store } from './lib/storage'
+import { mayLeave } from './lib/unsaved'
 import { clock, longDate, relativeTime, shortDate } from './lib/time'
 
 const LAST_READ_KEY = 'buzzboard:lastRead'
@@ -27,7 +29,7 @@ const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 if ((window.history.state as { reader?: boolean } | null)?.reader) window.history.replaceState(null, '')
 
 function loadTheme(): Theme | null {
-  const stored = localStorage.getItem(THEME_KEY)
+  const stored = store.get(THEME_KEY)
   return stored === 'light' || stored === 'dark' ? stored : null
 }
 const BUDGET_CHOICES = [2, 5, 15]
@@ -36,48 +38,69 @@ const BUDGET_CHOICES = [2, 5, 15]
 const demo = new URLSearchParams(window.location.search).get('demo')
 
 function loadLastRead(): string {
-  if (demo === 'reset') localStorage.removeItem(LAST_READ_KEY)
-  return localStorage.getItem(LAST_READ_KEY) ?? edition.defaultLastReadAt
+  if (demo === 'reset') store.remove(LAST_READ_KEY)
+  return store.get(LAST_READ_KEY) ?? edition.defaultLastReadAt
 }
 
 // A saved story is kept whole, so it can still be read after its edition has gone.
-function loadSavedCopies(): Record<string, StoryData> {
-  if (demo === 'reset') localStorage.removeItem(SAVED_COPIES_KEY)
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_COPIES_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, StoryData>) : {}
-  } catch {
-    return {}
-  }
+/** Enough of a story to draw it. Anything else in storage (an old format, a hand edit) is ignored. */
+function isStory(value: unknown): value is StoryData {
+  if (!value || typeof value !== 'object') return false
+  const story = value as Partial<StoryData>
+  return (
+    typeof story.id === 'string' &&
+    typeof story.headline === 'string' &&
+    typeof story.summary === 'string' &&
+    typeof story.updatedAt === 'string' &&
+    Array.isArray(story.voices) &&
+    Array.isArray(story.posts)
+  )
 }
 
-function storeSavedCopies(copies: Record<string, StoryData>) {
+function savedIds(): string[] {
   try {
-    localStorage.setItem(SAVED_COPIES_KEY, JSON.stringify(copies))
-  } catch {
-    // Storage is full: the story stays saved for as long as its edition is current.
-  }
-}
-
-function loadSaved(): string[] {
-  if (demo === 'reset') localStorage.removeItem(SAVED_KEY)
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]')
-    const ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
-    // Drop marks whose story can no longer be shown.
-    const copies = loadSavedCopies()
-    const current = new Set(allStories(edition).map((s) => s.id))
-    return ids.filter((id) => current.has(id) || copies[id] !== undefined)
+    const parsed: unknown = JSON.parse(store.get(SAVED_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
   } catch {
     return []
   }
 }
 
+function loadSavedCopies(): Record<string, StoryData> {
+  if (demo === 'reset') store.remove(SAVED_COPIES_KEY)
+  try {
+    const parsed: unknown = JSON.parse(store.get(SAVED_COPIES_KEY) ?? '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    // Only copies of stories that are still saved, and that are whole.
+    const wanted = new Set(savedIds())
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, StoryData] => wanted.has(entry[0]) && isStory(entry[1]) && entry[1].id === entry[0],
+      ),
+    )
+  } catch {
+    return {}
+  }
+}
+
+/** When storage is full the story stays saved for as long as its edition is current. */
+function storeSavedCopies(copies: Record<string, StoryData>) {
+  store.set(SAVED_COPIES_KEY, JSON.stringify(copies))
+}
+
+function loadSaved(): string[] {
+  if (demo === 'reset') store.remove(SAVED_KEY)
+  // Drop marks whose story can no longer be shown.
+  const copies = loadSavedCopies()
+  const current = new Set(allStories(edition).map((s) => s.id))
+  return savedIds().filter((id) => current.has(id) || copies[id] !== undefined)
+}
+
 // Read marks belong to one edition; a new edition starts unread.
 function loadRead(): string[] {
-  if (demo === 'reset') localStorage.removeItem(READ_KEY)
+  if (demo === 'reset') store.remove(READ_KEY)
   try {
-    const parsed = JSON.parse(localStorage.getItem(READ_KEY) ?? 'null') as { edition?: unknown; ids?: unknown } | null
+    const parsed = JSON.parse(store.get(READ_KEY) ?? 'null') as { edition?: unknown; ids?: unknown } | null
     if (!parsed || parsed.edition !== edition.updatedAt || !Array.isArray(parsed.ids)) return []
     return parsed.ids.filter((id): id is string => typeof id === 'string')
   } catch {
@@ -86,16 +109,16 @@ function loadRead(): string[] {
 }
 
 function storeRead(ids: string[]) {
-  localStorage.setItem(READ_KEY, JSON.stringify({ edition: edition.updatedAt, ids }))
+  store.set(READ_KEY, JSON.stringify({ edition: edition.updatedAt, ids }))
 }
 
 /** Followed stories: the last version the reader saw, and a name to show when the story is not in the edition. */
 type Following = Record<string, { seenAt: string; title?: string }>
 
 function loadFollowing(): Following {
-  if (demo === 'reset') localStorage.removeItem(FOLLOWING_KEY)
+  if (demo === 'reset') store.remove(FOLLOWING_KEY)
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(FOLLOWING_KEY) ?? '{}')
+    const parsed: unknown = JSON.parse(store.get(FOLLOWING_KEY) ?? '{}')
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
     const entries = Object.entries(parsed).filter(
       (entry): entry is [string, { seenAt: string; title?: unknown }] =>
@@ -113,8 +136,8 @@ function loadFollowing(): Following {
 }
 
 function loadBudget(): number | null {
-  if (demo === 'reset') localStorage.removeItem(BUDGET_KEY)
-  const stored = Number(localStorage.getItem(BUDGET_KEY))
+  if (demo === 'reset') store.remove(BUDGET_KEY)
+  const stored = Number(store.get(BUDGET_KEY))
   return BUDGET_CHOICES.includes(stored) ? stored : null
 }
 
@@ -139,10 +162,10 @@ export default function App() {
   const loadAccount = useCallback(() => {
     if (source === 'demo') return
     fetch('/api/account')
-      .then((response) => response.json())
-      .then((body: { account: XAccount | null; signedOut: boolean; connecting: boolean }) => {
-        setAccount(body.account)
-        setAccountSignedOut(body.signedOut)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('The server did not answer.'))))
+      .then((body: { account?: XAccount | null; signedOut?: boolean; connecting?: boolean }) => {
+        setAccount(body.account ?? null)
+        setAccountSignedOut(body.signedOut === true)
         setNeedsAccount(source === 'empty' && !body.account && !body.connecting)
       })
       .catch(() => undefined)
@@ -222,7 +245,7 @@ export default function App() {
       setFollowing((current) => {
         if (!story || !current[id] || current[id].seenAt === story.updatedAt) return current
         const next = { ...current, [id]: { ...current[id], seenAt: story.updatedAt } }
-        localStorage.setItem(FOLLOWING_KEY, JSON.stringify(next))
+        store.set(FOLLOWING_KEY, JSON.stringify(next))
         return next
       })
     },
@@ -231,33 +254,36 @@ export default function App() {
 
   const toggleFollow = useCallback(
     (id: string) => {
-      const story = everyStory.find((s) => s.id === id)
+      const story = everyStory.find((s) => s.id === id) ?? savedCopies[id]
       setFollowing((current) => {
         const next = { ...current }
         if (next[id]) delete next[id]
         else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
         else return current
-        localStorage.setItem(FOLLOWING_KEY, JSON.stringify(next))
+        store.set(FOLLOWING_KEY, JSON.stringify(next))
         return next
       })
     },
-    [everyStory],
+    [everyStory, savedCopies],
   )
 
   const toggleSaved = useCallback(
     (id: string) => {
       const saving = !saved.includes(id)
       const next = saving ? [id, ...saved] : saved.filter((s) => s !== id)
-      localStorage.setItem(SAVED_KEY, JSON.stringify(next))
+      store.set(SAVED_KEY, JSON.stringify(next))
       setSaved(next)
       const copies = { ...savedCopies }
-      const story = everyStory.find((s) => s.id === id)
+      const story = everyStory.find((s) => s.id === id) ?? savedCopies[id]
       if (saving && story) copies[id] = story
-      if (!saving) delete copies[id]
+      // While a story is open in the reader its copy stays, so unsaving it there neither closes it
+      // nor makes it impossible to save again. Unneeded copies are cleared on the next visit.
+      const beingRead = readerIds?.includes(id) === true
+      if (!saving && !beingRead) delete copies[id]
       storeSavedCopies(copies)
       setSavedCopies(copies)
     },
-    [saved, savedCopies, everyStory],
+    [saved, savedCopies, everyStory, readerIds],
   )
 
   useEffect(() => {
@@ -271,11 +297,13 @@ export default function App() {
   const switchTheme = () => {
     const next: Theme = shownTheme === 'dark' ? 'light' : 'dark'
     setTheme(next)
-    localStorage.setItem(THEME_KEY, next)
+    store.set(THEME_KEY, next)
     document.documentElement.style.colorScheme = next
   }
 
   const show = (next: View) => {
+    // Leaving Settings with unsaved section edits asks first.
+    if (view === 'settings' && next !== 'settings' && !mayLeave()) return
     setView(next)
     setReaderIds(null)
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -291,6 +319,7 @@ export default function App() {
         focused.blur()
         return
       }
+      if (!mayLeave()) return
       setView('edition')
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
@@ -300,13 +329,30 @@ export default function App() {
 
   // The reader opens over the page you were on, which stays where you left it.
   const enterReader = (list: StoryData[], index: number) => {
+    readerOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setReaderIds(list.map((s) => s.id))
     setQuick({ filter: 'all', index })
     // The browser's Back button closes the reader.
     window.history.pushState({ reader: true }, '')
   }
 
-  const leaveReader = useCallback(() => setReaderIds(null), [])
+  // Where the keyboard was when the reader opened, so closing it puts you back there.
+  const readerOpener = useRef<HTMLElement | null>(null)
+  const leaveReader = useCallback(() => {
+    setReaderIds(null)
+    const opener = readerOpener.current
+    readerOpener.current = null
+    requestAnimationFrame(() => {
+      // The story may have left the page once read; then the current view's tab takes the focus.
+      const target =
+        opener && opener.isConnected && opener.getClientRects().length > 0
+          ? opener
+          : [...document.querySelectorAll<HTMLElement>('.views button[aria-current]')].find(
+              (button) => button.getClientRects().length > 0,
+            )
+      target?.focus({ preventScroll: true })
+    })
+  }, [])
 
   const exitReader = () => {
     if (readerIds === null) return
@@ -333,8 +379,8 @@ export default function App() {
   const chooseBudget = (minutes: number | null) => {
     setBudget(minutes)
     setQuick({ filter: 'all', index: 0 })
-    if (minutes === null) localStorage.removeItem(BUDGET_KEY)
-    else localStorage.setItem(BUDGET_KEY, String(minutes))
+    if (minutes === null) store.remove(BUDGET_KEY)
+    else store.set(BUDGET_KEY, String(minutes))
   }
 
   const markRead = () => {
@@ -342,7 +388,7 @@ export default function App() {
     setUndoTo({ lastRead, read })
     setLastRead(edition.updatedAt)
     setRead(all)
-    localStorage.setItem(LAST_READ_KEY, edition.updatedAt)
+    store.set(LAST_READ_KEY, edition.updatedAt)
     storeRead(all)
   }
 
@@ -375,7 +421,7 @@ export default function App() {
     if (!undoTo) return
     setLastRead(undoTo.lastRead)
     setRead(undoTo.read)
-    localStorage.setItem(LAST_READ_KEY, undoTo.lastRead)
+    store.set(LAST_READ_KEY, undoTo.lastRead)
     storeRead(undoTo.read)
     setUndoTo(null)
   }
@@ -575,6 +621,7 @@ export default function App() {
       {view === 'settings' ? (
         <Settings
           onBack={() => show('edition')}
+          signedOutHint={accountSignedOut}
           onAccount={(next, isOut) => {
             setAccount(next)
             setAccountSignedOut(isOut)

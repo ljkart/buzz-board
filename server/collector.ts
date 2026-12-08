@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { chromium } from 'playwright-core'
@@ -19,6 +19,9 @@ export interface Account {
   name: string
   handle: string
 }
+
+/** Already-stored posts seen before a run counts as caught up. */
+const CAUGHT_UP_AFTER = 5
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const between = (min: number, max: number) => min + Math.random() * (max - min)
@@ -61,15 +64,21 @@ async function readAccount(page: Page): Promise<Account | null> {
 function chromePath(): string {
   const candidates =
     process.platform === 'darwin'
-      ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+      ? [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          join(homedir(), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+        ]
       : process.platform === 'win32'
-        ? [
-            `${process.env['PROGRAMFILES']}\\Google\\Chrome\\Application\\chrome.exe`,
-            `${process.env['PROGRAMFILES(X86)']}\\Google\\Chrome\\Application\\chrome.exe`,
-          ]
-        : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable']
-  const found = candidates.find((path) => existsSync(path))
-  if (!found) throw new Error('Google Chrome was not found on this computer.')
+        ? ['PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA']
+            .map((name) => process.env[name])
+            .filter((folder): folder is string => Boolean(folder))
+            .map((folder) => `${folder}\\Google\\Chrome\\Application\\chrome.exe`)
+        : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/snap/bin/google-chrome']
+  // BUZZ_BOARD_CHROME names the program directly when Chrome lives somewhere unusual.
+  const found = [process.env.BUZZ_BOARD_CHROME, ...candidates].find((path) => path && existsSync(path))
+  if (!found) {
+    throw new Error('Google Chrome was not found on this computer. Set BUZZ_BOARD_CHROME to the path of the Chrome program.')
+  }
   return found
 }
 
@@ -85,7 +94,7 @@ function hasSession(): boolean {
     const cookies = new DatabaseSync(copy, { readOnly: true })
     try {
       const row = cookies
-        .prepare("SELECT 1 AS found FROM cookies WHERE name = 'auth_token' AND host_key LIKE '%x.com' LIMIT 1")
+        .prepare("SELECT 1 AS found FROM cookies WHERE name = 'auth_token' AND host_key IN ('x.com', '.x.com') LIMIT 1")
         .get()
       return Boolean(row)
     } finally {
@@ -180,7 +189,7 @@ async function readJson(response: Response): Promise<unknown> {
  * Stops scrolling once it reaches posts it has already stored.
  */
 export async function collect(
-  knownUntil: string | null,
+  isKnown: (id: string) => boolean,
   pickThreads: (posts: Post[]) => string[] = () => [],
 ): Promise<CollectResult> {
   let context: BrowserContext | null = null
@@ -188,13 +197,22 @@ export async function collect(
     context = await open(true)
     const page = context.pages()[0] ?? (await context.newPage())
     const posts = new Map<string, Post>()
+    // Caught up once several posts on screen are ones already stored. One alone proves nothing:
+    // a repost or a quote brings an old post back to the top of the timeline.
+    const known = new Set<string>()
     let reachedKnown = false
 
     page.on('response', async (response) => {
       if (!/\/i\/api\/graphql\/[^/]+\/Home(Latest)?Timeline/.test(response.url())) return
-      for (const post of parsePosts(await readJson(response))) {
-        posts.set(post.id, post)
-        if (knownUntil && post.createdAt <= knownUntil) reachedKnown = true
+      try {
+        for (const post of parsePosts(await readJson(response))) {
+          posts.set(post.id, post)
+          if (isKnown(post.id)) known.add(post.id)
+        }
+        if (known.size >= CAUGHT_UP_AFTER) reachedKnown = true
+      } catch (error) {
+        // One unreadable response must not end the run.
+        console.error('A timeline response could not be read:', error instanceof Error ? error.message : error)
       }
     })
 
@@ -240,7 +258,11 @@ async function readThread(page: Page, rootId: string): Promise<string[]> {
   const seen = new Map<string, Post>()
   const onResponse = async (response: Response) => {
     if (!/\/i\/api\/graphql\/[^/]+\/TweetDetail/.test(response.url())) return
-    for (const post of parsePosts(await readJson(response))) seen.set(post.id, post)
+    try {
+      for (const post of parsePosts(await readJson(response))) seen.set(post.id, post)
+    } catch (error) {
+      console.error('A thread response could not be read:', error instanceof Error ? error.message : error)
+    }
   }
   page.on('response', onResponse)
   try {

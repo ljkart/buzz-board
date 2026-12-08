@@ -108,7 +108,7 @@ export function AccountMenu({
         ref={button}
         data-status={status}
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         aria-label={`Account: ${account ? `@${account.handle}, ` : ''}${STATUS_WORD[status].toLowerCase()}`}
         onClick={() => (open ? close() : setOpen(true))}
       >
@@ -152,7 +152,7 @@ export function AccountMenu({
               </p>
               {failed && <p className="account__error">{failed}</p>}
               <p className="account__confirm-actions">
-                <button type="button" className="button" disabled={busy} onClick={() => void signOut()}>
+                <button type="button" className="button" autoFocus disabled={busy} onClick={() => void signOut()}>
                   {busy ? 'Signing out…' : 'Sign out'}
                 </button>
                 <button type="button" className="text-button" disabled={busy} onClick={() => setConfirming(false)}>

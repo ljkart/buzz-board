@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -11,10 +11,17 @@ export const PROFILE_DIR = path.join(DATA_DIR, 'chrome-profile')
 export const DB_PATH = path.join(DATA_DIR, 'buzz-board.sqlite')
 
 mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
+try {
+  // A folder made by an older version, or by hand, is closed to other users too.
+  chmodSync(DATA_DIR, 0o700)
+} catch {
+  // Windows has no such permission bits.
+}
 
 export const PORT = Number(process.env.BUZZ_BOARD_PORT ?? 8791)
-/** Minutes between editions. */
-export const INTERVAL_MINUTES = Number(process.env.BUZZ_BOARD_INTERVAL ?? 60)
+/** Minutes between editions. Never under 15: anything faster is not gentle on X. */
+const askedInterval = Number(process.env.BUZZ_BOARD_INTERVAL ?? 60)
+export const INTERVAL_MINUTES = Number.isFinite(askedInterval) && askedInterval >= 15 ? askedInterval : 60
 /** How far back an edition looks. */
 export const WINDOW_HOURS = 24
 /** At most this many scrolls of the home timeline per run. */
@@ -47,9 +54,20 @@ export const DEFAULT_MODEL: Record<Writer, string> = {
 }
 
 function readSaved(): Partial<WriterSettings> {
+  if (!existsSync(SETTINGS_PATH)) return {}
   try {
-    return JSON.parse(readFileSync(SETTINGS_PATH, 'utf8')) as Partial<WriterSettings>
+    const parsed: unknown = JSON.parse(readFileSync(SETTINGS_PATH, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Partial<WriterSettings>
+    throw new Error('not an object')
   } catch {
+    // A damaged file is set aside, not overwritten, so keys in it can still be recovered by hand.
+    const aside = `${SETTINGS_PATH}.damaged-${Date.now()}`
+    try {
+      renameSync(SETTINGS_PATH, aside)
+      console.error(`The settings file could not be read. It was moved to ${aside} and defaults are in use.`)
+    } catch {
+      // Nothing more to do: carry on with defaults.
+    }
     return {}
   }
 }
@@ -142,8 +160,15 @@ export function saveReaderSettings(next: ReaderSettings) {
 /** Saves only the fields given. The file is readable by you alone, because it can hold keys. */
 export function saveSettings(change: Partial<WriterSettings>) {
   const next = { ...readSaved(), ...change }
-  writeFileSync(SETTINGS_PATH, JSON.stringify(next, null, 2), { mode: 0o600 })
-  chmodSync(SETTINGS_PATH, 0o600)
+  // Written whole to a second file, then swapped in, so a crash never leaves half a file.
+  const draft = `${SETTINGS_PATH}.tmp`
+  writeFileSync(draft, JSON.stringify(next, null, 2), { mode: 0o600 })
+  try {
+    chmodSync(draft, 0o600)
+  } catch {
+    // Windows has no such permission bits.
+  }
+  renameSync(draft, SETTINGS_PATH)
 }
 
 export function localIso(date: Date): string {

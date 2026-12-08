@@ -1027,7 +1027,7 @@ mark.new {
   cursor: pointer;
 }
 
-.reader-tabs button[aria-selected='true'] {
+.reader-tabs button[aria-pressed='true'] {
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
@@ -3110,4 +3110,13 @@ html:has(.quick[open]) {
   .settings .text-button {
     min-height: 2.75rem;
   }
+}
+
+/* ---------- When the app itself fails ---------- */
+
+.failsafe {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+  padding-top: var(--space-3xl);
 }

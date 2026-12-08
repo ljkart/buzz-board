@@ -16,7 +16,8 @@ import {
 } from './config.ts'
 import type { Writer } from './config.ts'
 import type { Post } from './db.ts'
-import { clearTimeline, getMeta, latestEdition, postsSince, newestPostTime, saveEdition, savePosts, saveThread, setMeta } from './db.ts'
+import { clearTimeline, getMeta, hasPost, latestEdition, postsSince, prune, saveEdition, savePosts, saveThread, setMeta } from './db.ts'
+import { refusal } from './guard.ts'
 import { buildEdition, threadCandidates } from './edition.ts'
 import { suggestSections } from './write.ts'
 import { Cancelled, begin, cancel, finish, progress } from './progress.ts'
@@ -83,7 +84,7 @@ async function rewrite(): Promise<void> {
 
 /** One full pass: read the timeline, store it, and publish a new edition. */
 async function runOnce(): Promise<void> {
-  if (running || connecting) return
+  if (running || connecting || writing) return
   if (!savedAccount()) {
     console.log('No X account is connected yet. Connect one from Settings, or run "npm run login".')
     return
@@ -94,7 +95,7 @@ async function runOnce(): Promise<void> {
   begin('collecting')
   try {
     console.log(`[${new Date().toLocaleTimeString()}] Collecting…`)
-    const result = await collect(newestPostTime(), (posts) => threadCandidates(posts, MAX_THREADS))
+    const result = await collect(hasPost, (posts) => threadCandidates(posts, MAX_THREADS))
     if (!result.ok && result.reason === 'cancelled') {
       console.log('Cancelled. The current edition stays.')
       return
@@ -113,9 +114,15 @@ async function runOnce(): Promise<void> {
     for (const [rootId, parts] of result.threads) saveThread(rootId, parts)
     console.log(`Read ${result.posts.length} posts, ${added} new, ${result.threads.size} threads.`)
     await publish()
+    prune()
   } catch (error) {
+    // Nothing that goes wrong in one run may stop the server: it is noted, and the next run tries again.
     if (error instanceof Cancelled) console.log('Cancelled. The current edition stays.')
-    else throw error
+    else {
+      const message = error instanceof Error ? error.message : String(error)
+      setMeta('lastError', message)
+      console.error('This run failed:', error instanceof Error ? (error.stack ?? message) : message)
+    }
   } finally {
     running = false
     finish()
@@ -286,27 +293,29 @@ function publicSettings() {
   }
 }
 
+/** The request itself was wrong, as opposed to the server failing. */
+class BadRequest extends Error {}
+
 function readBody(request: import('node:http').IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let raw = ''
+    request.on('error', reject)
     request.on('data', (chunk: Buffer) => {
       raw += chunk.toString()
-      if (raw.length > 20_000) reject(new Error('Too large'))
+      if (raw.length > 20_000) {
+        reject(new BadRequest('Too large'))
+        request.destroy()
+      }
     })
     request.on('end', () => {
       try {
         const parsed: unknown = JSON.parse(raw || '{}')
         resolve(typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {})
       } catch (error) {
-        reject(error instanceof Error ? error : new Error('Bad JSON'))
+        reject(new BadRequest(error instanceof Error ? error.message : 'Bad JSON'))
       }
     })
   })
-}
-
-const isLocal = (host: string) => {
-  const name = host.split(':')[0]
-  return name === 'localhost' || name === '127.0.0.1'
 }
 
 function serve() {
@@ -319,15 +328,15 @@ function serve() {
     try {
       const url = new URL(request.url ?? '/', 'http://localhost')
       // Only pages served from this computer may talk to the server; another website cannot read or change settings.
-      const origin = request.headers.origin
-      const originHost = origin ? new URL(origin).host : null
-      if (!isLocal(request.headers.host ?? '') || (originHost !== null && !isLocal(originHost))) {
-        return send(response, 403, { error: 'Local requests only' })
-      }
-      const changing = request.method !== 'GET'
-      if (changing && !(request.headers['content-type'] ?? '').includes('application/json')) {
-        return send(response, 415, { error: 'JSON only' })
-      }
+      const fetchSite = request.headers['sec-fetch-site']
+      const refused = refusal({
+        method: request.method ?? 'GET',
+        host: request.headers.host ?? '',
+        origin: request.headers.origin,
+        secFetchSite: typeof fetchSite === 'string' ? fetchSite : undefined,
+        contentType: request.headers['content-type'],
+      })
+      if (refused) return send(response, refused.status, { error: refused.error })
 
       const signedOut = getMeta('signedOut') === '1'
       const route = `${request.method} ${url.pathname}`
@@ -432,13 +441,29 @@ function serve() {
       } else {
         send(response, 404, { error: 'Not found' })
       }
-    } catch {
-      send(response, 400, { error: 'Bad request' })
+    } catch (error) {
+      if (error instanceof BadRequest) return send(response, 400, { error: 'Bad request' })
+      console.error('A request failed:', error instanceof Error ? (error.stack ?? error.message) : error)
+      if (!response.headersSent) send(response, 500, { error: 'The server hit an error. See its log.' })
     }
     // Only this computer can reach the server.
-  }).listen(PORT, '127.0.0.1', () => {
-    console.log(`Buzz Board server on http://127.0.0.1:${PORT}, a new edition every ${INTERVAL_MINUTES} minutes.`)
-    console.log(`Stories are written by: ${describeWriter()}.`)
+  })
+    .on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EADDRINUSE') {
+        console.error(`Port ${PORT} is already in use. Is Buzz Board already running? Set BUZZ_BOARD_PORT to use another.`)
+      } else {
+        console.error('The server could not start:', error.message)
+      }
+      process.exit(1)
+    })
+    .listen(PORT, '127.0.0.1', () => {
+      console.log(`Buzz Board server on http://127.0.0.1:${PORT}, a new edition every ${INTERVAL_MINUTES} minutes.`)
+      console.log(`Stories are written by: ${describeWriter()}.`)
+    })
+
+  // A stray failure in the background is logged, never fatal.
+  process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled failure:', reason instanceof Error ? (reason.stack ?? reason.message) : reason)
   })
 
   // Stop cleanly when asked, even while a browser or model is busy.
@@ -462,8 +487,8 @@ function describeWriter(): string {
   const { writer, model } = writerSettings()
   if (writer === 'claude') return `Claude (${model}); post text is sent to the Anthropic API`
   if (writer === 'openrouter') return `${model || 'no model chosen'} on OpenRouter; post text is sent to OpenRouter`
-  if (writer === 'local') return `${model} on this computer; nothing leaves it`
-  return 'basic grouping, no model; nothing leaves this computer'
+  if (writer === 'local') return `${model} on this computer; post text is not sent to any provider`
+  return 'basic grouping, no model; post text is not sent to any provider'
 }
 
 const command = process.argv[2]

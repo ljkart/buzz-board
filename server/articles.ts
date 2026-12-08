@@ -1,10 +1,14 @@
 import { Readability } from '@mozilla/readability'
 import { parseHTML } from 'linkedom'
 import type { Article } from './db.ts'
+import { fetchPublic, readCapped } from './net.ts'
 
 const SKIP = /(youtube\.com|youtu\.be|spotify\.com|instagram\.com|tiktok\.com|github\.com|\.(png|jpe?g|gif|pdf|mp4)(\?|$))/i
 
-export const isArticleLink = (url: string) => /^https?:\/\//.test(url) && !SKIP.test(url)
+export const isArticleLink = (url: string) => /^https?:\/\//.test(url) && URL.canParse(url) && !SKIP.test(url)
+
+/** The site a link points at, for display. Never throws, whatever the link looks like. */
+export const siteOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : '')
 
 const BLOCKS = new Set(
   'P DIV SECTION ARTICLE MAIN HEADER FOOTER ASIDE UL OL LI DL DT DD BLOCKQUOTE H1 H2 H3 H4 H5 H6 PRE TABLE TBODY THEAD TR TD TH FIGURE FIGCAPTION HR BR'.split(
@@ -62,13 +66,18 @@ function toBlocks(root: Node): string[] {
 /** Fetches a linked page and keeps its readable text, the way a browser's reader mode does. */
 export async function fetchArticle(url: string): Promise<Article | null> {
   try {
-    const response = await fetch(url, {
-      redirect: 'follow',
+    // Only public pages are fetched, on every redirect hop, and never more than 3 MB of one.
+    const response = await fetchPublic(url, {
       signal: AbortSignal.timeout(15_000),
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; personal-reader/0.1)', accept: 'text/html' },
     })
-    if (!response.ok || !(response.headers.get('content-type') ?? '').includes('html')) return null
-    const html = (await response.text()).slice(0, 3_000_000)
+    if (!response) return null
+    if (!response.ok || !(response.headers.get('content-type') ?? '').includes('html')) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    const html = await readCapped(response, 3_000_000)
+    if (html === null) return null
     const { document } = parseHTML(html)
     const meta = (name: string) =>
       document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute('content') ?? null
@@ -97,8 +106,8 @@ export async function fetchArticle(url: string): Promise<Article | null> {
 
     return {
       url: response.url || url,
-      title: title || new URL(url).hostname,
-      publisher: (parsed.siteName ?? meta('og:site_name') ?? new URL(url).hostname.replace(/^www\./, '')).trim(),
+      title: title || siteOf(url),
+      publisher: (parsed.siteName ?? meta('og:site_name') ?? siteOf(url)).trim(),
       paragraphs,
       image: image && /^https?:\/\//.test(image) ? image : null,
       minutes: Math.max(1, Math.round(words / 200)),

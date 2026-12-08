@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { source } from '../data/edition'
 import { SectionsEditor } from './SectionsEditor'
 
@@ -26,12 +26,12 @@ const WRITERS: { id: Writer; name: string; text: string }[] = [
   {
     id: 'basic',
     name: 'Basic grouping',
-    text: 'No model. Headlines are the first sentence of a post. Free, and nothing leaves this computer.',
+    text: 'No model. Headlines are the first sentence of a post. Free, and no post text is sent to any provider.',
   },
   {
     id: 'local',
     name: 'A model on this computer',
-    text: 'Runs in Ollama. Free, and nothing leaves this computer. Slower, and it keeps the machine busy.',
+    text: 'Runs in Ollama. Free, and no post text is sent to any provider. Slower, and it keeps the machine busy.',
   },
   {
     id: 'openrouter',
@@ -67,16 +67,37 @@ interface AccountState {
 }
 
 /** The X account whose timeline becomes the edition: connect one, see which it is, or switch. */
-function XAccount({ onAccount }: { onAccount: (account: AccountState['account'], signedOut: boolean) => void }) {
+function XAccount({
+  onAccount,
+  signedOutHint,
+}: {
+  onAccount: (account: AccountState['account'], signedOut: boolean) => void
+  /** What the masthead believes. When it disagrees with this section, the server is asked again. */
+  signedOutHint: boolean
+}) {
   const [state, setState] = useState<AccountState | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
-  // The masthead shows the same account, so it hears about every change.
+  // The masthead shows the same account, so it hears about every change made here, and only then.
+  const tellMasthead = useRef(onAccount)
   useEffect(() => {
-    if (state) onAccount(state.account, state.signedOut)
-  }, [state, onAccount])
+    tellMasthead.current = onAccount
+  })
+  useEffect(() => {
+    if (state) tellMasthead.current(state.account, state.signedOut)
+  }, [state])
+
+  // A sign-out from the masthead menu while this page is open: fetch the truth again.
+  const known = state?.signedOut
+  useEffect(() => {
+    if (known === undefined || known === signedOutHint) return
+    api<AccountState>('/api/account')
+      .then(setState)
+      .catch(() => undefined)
+    // Only a change in what the masthead believes should ask again.
+  }, [signedOutHint]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const signOut = async () => {
     setLeaving(false)
@@ -241,9 +262,11 @@ type Filter = 'suggested' | 'free' | 'all'
 export function Settings({
   onBack,
   onAccount,
+  signedOutHint,
 }: {
   onBack: () => void
   onAccount: (account: { name: string; handle: string } | null, signedOut: boolean) => void
+  signedOutHint: boolean
 }) {
   const [saved, setSaved] = useState<Saved | null>(null)
   const [writer, setWriter] = useState<Writer>('basic')
@@ -440,7 +463,7 @@ export function Settings({
         </div>
       ) : (
         <>
-          <XAccount onAccount={onAccount} />
+          <XAccount onAccount={onAccount} signedOutHint={signedOutHint} />
           <SectionsEditor hasModel={saved !== null && saved.writer !== 'basic'} />
           <div className="settings__form">
             <fieldset className="settings__group">

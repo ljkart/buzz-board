@@ -27,11 +27,13 @@ function toPost(raw: Json): Post | null {
   const screenName = text(dig(user, 'core', 'screen_name')) || text(dig(user, 'legacy', 'screen_name'))
   if (!screenName) return null
 
+  // X changes its shapes without notice: anything that is not a list counts as empty.
+  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
   const urls = [
-    ...((dig(legacy, 'entities', 'urls') as unknown[]) ?? []),
-    ...((dig(tweet, 'note_tweet', 'note_tweet_results', 'result', 'entity_set', 'urls') as unknown[]) ?? []),
+    ...list(dig(legacy, 'entities', 'urls')),
+    ...list(dig(tweet, 'note_tweet', 'note_tweet_results', 'result', 'entity_set', 'urls')),
   ].filter(isObject)
-  const media = ((dig(legacy, 'extended_entities', 'media') as unknown[]) ?? []).filter(isObject)
+  const media = list(dig(legacy, 'extended_entities', 'media')).filter(isObject)
 
   // Long posts keep their full text in note_tweet; full_text is cut at 280 characters.
   let body = text(dig(tweet, 'note_tweet', 'note_tweet_results', 'result', 'text')) || text(legacy.full_text)

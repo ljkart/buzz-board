@@ -19,7 +19,8 @@
     "serve": "node server/main.ts serve",
     "writer": "node server/main.ts writer",
     "publish-edition": "node server/main.ts publish",
-    "screenshots": "node scripts/screenshots.ts"
+    "screenshots": "node scripts/screenshots.ts",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -41,5 +42,8 @@
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

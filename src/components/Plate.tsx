@@ -7,7 +7,7 @@ interface Props {
 export function Plate({ src, credit }: Props) {
   return (
     <figure className="plate">
-      <img className="plate__art" src={src} alt="" loading="lazy" />
+      <img className="plate__art" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />
       <figcaption className="plate__credit">{credit}</figcaption>
     </figure>
   )

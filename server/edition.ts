@@ -1,6 +1,6 @@
 import type { Edition, SourcePost, Story } from '../src/data/types.ts'
 import { SECTION_SHORT } from '../src/data/types.ts'
-import { fetchArticle, isArticleLink } from './articles.ts'
+import { fetchArticle, isArticleLink, siteOf } from './articles.ts'
 import { INTERVAL_MINUTES, MAX_ARTICLES, WINDOW_HOURS, localIso, readerSettings, writerSettings } from './config.ts'
 import type { Post } from './db.ts'
 import { getArticle, getThread, latestEdition, postsSince, saveArticle, setMeta } from './db.ts'
@@ -142,8 +142,8 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
       concluded: draft.concluded || undefined,
       article: link
         ? {
-            title: article?.title ?? new URL(link).hostname.replace(/^www\./, ''),
-            publisher: article?.publisher ?? new URL(link).hostname.replace(/^www\./, ''),
+            title: article?.title ?? siteOf(link),
+            publisher: article?.publisher ?? siteOf(link),
             minutes: article?.minutes ?? 0,
             url: link,
             text: article?.paragraphs,

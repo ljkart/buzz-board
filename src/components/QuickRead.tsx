@@ -154,11 +154,10 @@ export function QuickRead({
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key === 'ArrowRight') go(1)
       else if (event.key === 'ArrowLeft') go(-1)
-      else if (event.key.toLowerCase() === 's' && story) onSave(story.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, onSave, story])
+  }, [go])
 
   const onTouchStart = (event: TouchEvent) => {
     const touch = event.touches[0]
@@ -250,13 +249,12 @@ export function QuickRead({
               {story.headline}
             </h2>
 
-            <div className="reader-tabs" role="tablist" aria-label="Story or its posts">
+            <div className="reader-tabs" role="group" aria-label="Show the story or its posts">
               {tabs.map((item) => (
                 <button
                   type="button"
-                  role="tab"
                   key={item.id}
-                  aria-selected={shownTab === item.id}
+                  aria-pressed={shownTab === item.id}
                   onClick={() => {
                     setTabChoice({ id: story.id, tab: item.id })
                     scrollRef.current?.scrollTo({ top: 0 })
@@ -374,7 +372,7 @@ export function QuickRead({
                     </p>
                     <p className="post__text">{post.text}</p>
                     {post.images?.map((src) => (
-                      <img className="post__image" key={src} src={src} alt="" loading="lazy" />
+                      <img className="post__image" key={src} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     ))}
                   </li>
                 ))}
@@ -442,7 +440,7 @@ export function QuickRead({
             </button>
           )}
         </div>
-        <p className="quick__hint">← → to move · S to save · Esc to close</p>
+        <p className="quick__hint">← → to move · Esc to close</p>
       </footer>
     </dialog>
   )

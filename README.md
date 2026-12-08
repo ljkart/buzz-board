@@ -30,7 +30,8 @@ It runs on your own computer. There is no hosted service and no account with Buz
   <img src="docs/screenshots/phone-story.png" width="300" alt="A story open on a phone, in dark mode" />
 </p>
 
-The screenshots show the built-in demo edition, not a real timeline.
+The screenshots show the built-in demo edition, not a real timeline. Photo credits are in
+[docs/CREDITS.md](docs/CREDITS.md).
 
 ## Try it in two minutes
 
@@ -71,7 +72,9 @@ gentle: one pass an hour, no stealth tricks.
 - Your X password is never seen or stored by Buzz Board. You sign in yourself in a normal Chrome window. The
   Chrome profile in `~/.buzz-board/chrome-profile` holds that session, so treat the folder like a password.
 - If you choose OpenRouter or Claude as the writer, the text of the posts in your timeline is sent to that
-  provider to write the edition. With basic grouping or a local model, nothing leaves your computer.
+  provider to write the edition. With basic grouping or a local model, no post text is sent to any provider.
+- Whichever writer you choose, the server fetches the articles your posts link to, and the app loads images
+  and avatars from X and those sites, so those servers see requests from your computer.
 - API keys are stored in `~/.buzz-board/settings.json`, readable only by your user.
 
 ## Requirements
@@ -128,6 +131,7 @@ Settings shows an estimated price per edition for each model.
 | `npm run publish-edition` | Writes a new edition from posts already collected |
 | `npm run build` | Type-checks and builds the app |
 | `npm run lint` | Lints the code |
+| `npm test` | Runs the server tests |
 | `npm run screenshots` | Retakes the README screenshots from the demo edition |
 
 ## Configuration
@@ -138,7 +142,8 @@ Environment variables, all optional:
 | --- | --- | --- |
 | `BUZZ_BOARD_HOME` | `~/.buzz-board` | Where data, settings and the Chrome profile live |
 | `BUZZ_BOARD_PORT` | `8791` | Port of the local server |
-| `BUZZ_BOARD_INTERVAL` | `60` | Minutes between editions |
+| `BUZZ_BOARD_INTERVAL` | `60` | Minutes between editions (15 at the least) |
+| `BUZZ_BOARD_CHROME` | found automatically | Path to Chrome, if it is not in a usual place |
 
 ## How it works
 
@@ -161,7 +166,10 @@ Chrome profile (your X session)
 Early and personal. It works for its author's daily use on macOS. Windows and Linux are untested. X changes its
 web app often, and the collector will break when it does.
 
+The app is reachable only from the computer it runs on. The layout is built for phones too, but reading your own
+edition on a phone is not supported yet.
+
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm run build` and `npm run lint` before sending a change.
+Issues and pull requests are welcome. Run `npm run build`, `npm run lint` and `npm test` before sending a change.
 `CLAUDE.md` holds the design principles the interface follows.

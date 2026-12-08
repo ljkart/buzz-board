@@ -72,6 +72,19 @@ export function postsSince(sinceIso: string, limit: number): Post[] {
   }))
 }
 
+/** Whether a post is already stored. */
+export function hasPost(id: string): boolean {
+  return db.prepare('SELECT 1 AS found FROM posts WHERE id = ?').get(id) !== undefined
+}
+
+/** Old material is dropped so the database does not grow for ever. An edition only looks back a day. */
+export function prune() {
+  const before = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  db.prepare('DELETE FROM posts WHERE seen_at < ?').run(before(14))
+  db.prepare('DELETE FROM threads WHERE fetched_at < ?').run(before(30))
+  db.prepare('DELETE FROM articles WHERE fetched_at < ?').run(before(30))
+}
+
 export function newestPostTime(): string | null {
   const row = db.prepare('SELECT MAX(created_at) AS t FROM posts').get() as { t: string | null } | undefined
   return row?.t ?? null

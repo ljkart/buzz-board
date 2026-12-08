@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import { setUnsaved } from '../lib/unsaved'
 import { useEffect, useState } from 'react'
 
 interface Section {
@@ -32,6 +33,12 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [suggesting, setSuggesting] = useState(false)
   const [suggested, setSuggested] = useState<{ name: string; about: string }[] | null>(null)
+
+  // Leaving Settings asks first while there are unsaved edits.
+  useEffect(() => {
+    setUnsaved(dirty)
+    return () => setUnsaved(false)
+  }, [dirty])
 
   useEffect(() => {
     fetch('/api/reader')
