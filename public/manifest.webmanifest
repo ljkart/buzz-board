@@ -1,0 +1,14 @@
+{
+  "name": "Buzz Board",
+  "short_name": "Buzz Board",
+  "description": "Your X timeline as a magazine.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f6ee",
+  "theme_color": "#f8f6ee",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

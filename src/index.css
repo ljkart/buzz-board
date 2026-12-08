@@ -44,7 +44,16 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {
@@ -56,6 +65,28 @@ body {
   line-height: 1.45;
   font-kerning: normal;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;
+}
+
+/* No double-tap zoom delay on controls */
+button,
+a,
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+}
+
+/* Touch screens have no hover: a press shows instead */
+@media (hover: none) {
+  button:not(:disabled):active,
+  a:active {
+    opacity: 0.6;
+  }
 }
 
 h1,
@@ -245,6 +276,246 @@ mark.new {
 .masthead__edition .text-button {
   letter-spacing: inherit;
   text-transform: inherit;
+}
+
+/* Account and light/dark sit together at the right-hand end */
+.masthead__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* ---------- Account: who this edition is for ---------- */
+
+.account {
+  position: relative;
+  display: flex;
+}
+
+.account__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  cursor: pointer;
+}
+
+/* 44px tap target around a small control */
+.account__button::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto 0;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  translate: 0 -50%;
+}
+
+.account__icon {
+  position: relative;
+  display: inline-grid;
+}
+
+/* State at a glance: a filled highlighter dot when connected, a hollow one when not */
+.account__dot {
+  position: absolute;
+  right: -0.2rem;
+  bottom: -0.15rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+
+.account__button[data-status='connected'] .account__dot {
+  background: var(--mark);
+}
+
+.account__button[data-status='demo'] .account__dot {
+  display: none;
+}
+
+/* Not connected is worth a second look: the label takes the highlighter */
+.account__button[data-status='signed-out'] .account__label,
+.account__button[data-status='none'] .account__label {
+  padding: 0.1em 0.4em;
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+.account__label {
+  display: none;
+  white-space: nowrap;
+}
+
+.account__button[data-status='signed-out'] .account__label,
+.account__button[data-status='none'] .account__label {
+  display: inline;
+}
+
+@media (min-width: 40rem) {
+  .account__label {
+    display: inline;
+  }
+}
+
+.account__button[aria-expanded='true'] .account__label {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.account__panel {
+  position: absolute;
+  top: calc(100% + var(--space-sm));
+  right: calc(var(--space-md) * -1 - 1.125rem);
+  z-index: 5;
+  width: min(18rem, 100vw - 2 * var(--page-pad));
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.account__who {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-md);
+}
+
+.account__state {
+  justify-self: start;
+  margin-bottom: var(--space-2xs);
+  padding: 0.1em 0.45em;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.account__state[data-status='signed-out'],
+.account__state[data-status='none'] {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+.account__name {
+  font-family: var(--font-display);
+  font-stretch: 88%;
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.account__handle,
+.account__note {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.account__list {
+  border-top: 1px solid var(--ink);
+}
+
+.account__list li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.account__list button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-md);
+  background: none;
+  border: 0;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account__list button:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) {
+  .account__list button:hover {
+    background: var(--paper-deep);
+  }
+
+  .account__button:hover .account__label {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.account__confirm {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-top: 1px solid var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.account__confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.account__confirm .button {
+  padding: var(--space-xs) var(--space-md);
+  min-height: 2.75rem;
+}
+
+.account__confirm button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.account__error {
+  font-weight: 600;
+}
+
+/* Keyboard hint beside "Back to the edition", only where there is a keyboard */
+.settings__esc {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings__esc {
+    display: inline-block;
+    margin-left: var(--space-sm);
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--hairline);
+    font-family: var(--font-display);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
 }
 
 /* Time budget */
@@ -446,7 +717,7 @@ mark.new {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--paper);
   border-top: 1px solid var(--ink);
   font-family: var(--font-display);
@@ -676,16 +947,27 @@ mark.new {
 .story__meta {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.5em;
+  overflow: hidden;
   font-size: var(--text-xs);
   font-weight: 500;
   line-height: 1.5;
   color: var(--ink-soft);
 }
 
-.story__meta > * + *::before {
+/* Every item carries its separator in a 1.2em slot pulled left of it. At the start of a line the
+   slot falls outside the row and is clipped, so a wrapped line never opens with a dot. */
+.story__meta > * {
+  margin-left: -1.2em;
+  margin-right: 1.2em;
+}
+
+.story__meta > *::before {
   content: '\00b7';
-  margin-right: 0.5em;
+  display: inline-block;
+  width: 1.2em;
+  text-align: center;
+  font-weight: 500;
+  color: var(--ink-soft);
 }
 
 .story__voices {
@@ -1468,16 +1750,31 @@ mark.new {
 
 @media (min-width: 64rem) {
   .top {
-    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
-    gap: var(--space-2xl);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: var(--space-2xl);
+    row-gap: 0;
   }
 
   .top__side {
-    position: relative;
-    border-top: 0;
+    display: contents;
   }
 
-  .top__side::before {
+  .top__lead {
+    grid-column: 1 / span 4;
+    grid-row: 1 / span 2;
+    padding-bottom: var(--space-lg);
+  }
+
+  .top__side .story {
+    grid-column: span 3;
+  }
+
+  .top__side .story:nth-child(-n + 2) {
+    position: relative;
+    grid-column: 5 / span 2;
+  }
+
+  .top__side .story:nth-child(-n + 2)::before {
     content: '';
     position: absolute;
     left: calc(var(--space-2xl) / -2);
@@ -1488,11 +1785,26 @@ mark.new {
   }
 
   .top__side .story:first-child {
+    grid-row: 1;
     padding-top: 0;
+    border-top: 0;
   }
 
-  .top[data-solo] {
-    grid-template-columns: minmax(0, 1fr);
+  .top__side .story:nth-child(2) {
+    grid-row: 2;
+  }
+
+  /* One story left over takes the whole row; three share it */
+  .top__side .story:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+
+  .top__side .story:nth-child(n + 3) {
+    border-top: 1px solid var(--ink);
+  }
+
+  .top[data-solo] .top__lead {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1805,6 +2117,13 @@ mark.new {
   background: var(--paper);
 }
 
+/* Full screen on a phone: stay clear of the notch when the phone is on its side */
+@media (max-width: 47.99rem), (max-height: 35.99rem) {
+  .quick {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
 .quick::backdrop {
   background: color-mix(in oklch, var(--paper) 55%, transparent);
   backdrop-filter: blur(8px);
@@ -1817,7 +2136,7 @@ html:has(.quick[open]) {
 }
 
 /* On a laptop the reader is a panel over the blurred edition; on a phone it fills the screen */
-@media (min-width: 48rem) {
+@media (min-width: 48rem) and (min-height: 36rem) {
   .quick {
     width: min(48rem, 100% - 4rem);
     height: min(60rem, 100dvh - 4rem);
@@ -2076,7 +2395,7 @@ html:has(.quick[open]) {
   }
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 48rem) and (min-height: 36rem) {
   .quick__scroll {
     padding-top: var(--space-2xl);
   }
@@ -2091,7 +2410,37 @@ html:has(.quick[open]) {
   }
 }
 
-@media (min-width: 48rem) and (hover: hover) and (pointer: fine) {
+/* A phone on its side: little height, so the bars slim down and the story keeps the room */
+@media (max-height: 35.99rem) {
+  :root {
+    --text-nameplate: 2.75rem;
+  }
+
+  .quick__btn {
+    min-height: 2.75rem;
+  }
+
+  .quick__scroll {
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-lg);
+  }
+
+  .jump {
+    position: static;
+  }
+
+  .views--bar button {
+    flex-direction: row;
+    gap: var(--space-xs);
+    min-height: 2.75rem;
+  }
+
+  .page {
+    padding-bottom: calc(2.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 48rem) and (min-height: 36rem) and (hover: hover) and (pointer: fine) {
   .quick__hint {
     display: block;
     margin-top: var(--space-xs);
@@ -2141,6 +2490,10 @@ html:has(.quick[open]) {
   .status {
     flex-wrap: nowrap;
     padding-block: var(--space-xs) var(--space-sm);
+  }
+
+  .status .text-button {
+    white-space: nowrap;
   }
 
   .top {
@@ -2207,10 +2560,6 @@ html:has(.quick[open]) {
 
   .story__body:has(.plate) .story__voices {
     flex-basis: 100%;
-  }
-
-  .story__body:has(.plate) .story__voices + *::before {
-    content: none;
   }
 
   .story__more-pad {
@@ -2529,14 +2878,108 @@ html:has(.quick[open]) {
   cursor: default;
 }
 
+.sections__about {
+  padding-block: 0.625rem;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+
 @media (max-width: 40rem) {
   .sections__row {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
+  .sections__tools {
+    gap: var(--space-xs);
+    padding: 0;
+  }
+
   .sections__about {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     grid-row: 2;
+  }
+
+  /* Browsers that cannot grow the box with its text get room for two lines */
+  @supports not (field-sizing: content) {
+    .sections__about {
+      min-height: 4.25rem;
+    }
+  }
+}
+
+/* The smallest phones */
+@media (max-width: 22.49rem) {
+  :root {
+    --text-nameplate: 2.375rem;
+  }
+
+  .status {
+    font-size: 0.875rem;
+    gap: var(--space-xs);
+  }
+
+  .views--bar {
+    font-stretch: 80%;
+    letter-spacing: 0;
+  }
+}
+
+/* ---------- Scrolling panels ---------- */
+
+.models,
+.quick__scroll {
+  scrollbar-width: thin;
+}
+
+.models {
+  overscroll-behavior: contain;
+}
+
+/* ---------- Windows high contrast and "more contrast" settings ---------- */
+
+@media (prefers-contrast: more) {
+  :root {
+    --hairline: var(--ink-soft);
+    --ink-soft: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  .nameplate__mark,
+  mark.new,
+  .end__count {
+    border: 1px solid CanvasText;
+  }
+
+  .views--bar button[aria-current],
+  .views--inline button[aria-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* ---------- Print: the stories, without the controls ---------- */
+
+@media print {
+  .views,
+  .jump,
+  .budget,
+  .status,
+  .progress,
+  .icon-button,
+  .save,
+  .end__actions {
+    display: none !important;
+  }
+
+  .page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .story {
+    break-inside: avoid;
   }
 }
 
@@ -2631,10 +3074,6 @@ html:has(.quick[open]) {
   cursor: default;
 }
 
-.masthead__edition .icon-button[aria-current='page'] {
-  background: var(--ink);
-  color: var(--paper);
-}
 
 /* ---------- Reduced motion ---------- */
 
@@ -2654,5 +3093,21 @@ html:has(.quick[open]) {
   .save path,
   .quick__progress span {
     transition: none;
+  }
+}
+
+/* Settings ends clear of the bottom bar */
+.settings {
+  padding-bottom: var(--space-2xl);
+}
+
+/* ---------- Touch screens: every control is at least 44px tall ---------- */
+
+@media (pointer: coarse) {
+  .budget__options button,
+  .quick__filter button,
+  .follow-row__button,
+  .settings .text-button {
+    min-height: 2.75rem;
   }
 }

@@ -257,7 +257,10 @@ export function QuickRead({
                   role="tab"
                   key={item.id}
                   aria-selected={shownTab === item.id}
-                  onClick={() => setTabChoice({ id: story.id, tab: item.id })}
+                  onClick={() => {
+                    setTabChoice({ id: story.id, tab: item.id })
+                    scrollRef.current?.scrollTo({ top: 0 })
+                  }}
                 >
                   {item.label}
                 </button>
@@ -355,8 +358,8 @@ export function QuickRead({
             {shownTab === 'posts' && (
               <>
               <ul className="posts">
-                {story.posts.map((post) => (
-                  <li className="post" key={post.handle + post.time}>
+                {story.posts.map((post, index) => (
+                  <li className="post" key={`${post.handle}-${index}`}>
                     <p className="post__by">
                       <span className="post__name">{post.name}</span>
                       <span>{post.handle}</span>

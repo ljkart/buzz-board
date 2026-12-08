@@ -150,13 +150,14 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
               value={section.name}
               onChange={(event) => edit(section.id, { name: event.target.value })}
             />
-            <input
+            <textarea
               className="settings__input sections__about"
+              rows={1}
               aria-label={`What belongs in ${section.name || 'this section'}`}
               placeholder="What belongs here, such as Premier League, transfers, results"
               maxLength={200}
               value={section.about}
-              onChange={(event) => edit(section.id, { about: event.target.value })}
+              onChange={(event) => edit(section.id, { about: event.target.value.replace(/\s*\n\s*/g, ' ') })}
             />
             <span className="sections__tools">
               <button

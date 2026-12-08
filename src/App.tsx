@@ -1,5 +1,7 @@
-import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Settings as SettingsIcon, Sun, Zap } from 'lucide-react'
+import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Sun, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AccountMenu } from './components/AccountMenu'
+import type { AccountStatus, XAccount } from './components/AccountMenu'
 import { EditionProgress } from './components/EditionProgress'
 import { QuickRead } from './components/QuickRead'
 import { Settings } from './components/Settings'
@@ -12,6 +14,7 @@ import { clock, longDate, relativeTime, shortDate } from './lib/time'
 
 const LAST_READ_KEY = 'buzzboard:lastRead'
 const SAVED_KEY = 'buzzboard:saved'
+const SAVED_COPIES_KEY = 'buzzboard:savedStories'
 const READ_KEY = 'buzzboard:read'
 const BUDGET_KEY = 'buzzboard:budget'
 const FOLLOWING_KEY = 'buzzboard:following'
@@ -37,11 +40,34 @@ function loadLastRead(): string {
   return localStorage.getItem(LAST_READ_KEY) ?? edition.defaultLastReadAt
 }
 
+// A saved story is kept whole, so it can still be read after its edition has gone.
+function loadSavedCopies(): Record<string, StoryData> {
+  if (demo === 'reset') localStorage.removeItem(SAVED_COPIES_KEY)
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_COPIES_KEY) ?? '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, StoryData>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function storeSavedCopies(copies: Record<string, StoryData>) {
+  try {
+    localStorage.setItem(SAVED_COPIES_KEY, JSON.stringify(copies))
+  } catch {
+    // Storage is full: the story stays saved for as long as its edition is current.
+  }
+}
+
 function loadSaved(): string[] {
   if (demo === 'reset') localStorage.removeItem(SAVED_KEY)
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+    const ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+    // Drop marks whose story can no longer be shown.
+    const copies = loadSavedCopies()
+    const current = new Set(allStories(edition).map((s) => s.id))
+    return ids.filter((id) => current.has(id) || copies[id] !== undefined)
   } catch {
     return []
   }
@@ -103,16 +129,25 @@ export default function App() {
   // The stories the reader steps through, fixed when it opens so the list does not shrink while reading.
   const [readerIds, setReaderIds] = useState<string[] | null>(null)
   const [saved, setSaved] = useState(loadSaved)
+  const [savedCopies, setSavedCopies] = useState(loadSavedCopies)
   const [view, setView] = useState<View>('edition')
   // A new user has a running server but no X account yet.
   const [needsAccount, setNeedsAccount] = useState(false)
-  useEffect(() => {
-    if (source !== 'empty') return
+  // Whose timeline this is, for the masthead.
+  const [account, setAccount] = useState<XAccount | null>(null)
+  const [accountSignedOut, setAccountSignedOut] = useState(signedOut)
+  const loadAccount = useCallback(() => {
+    if (source === 'demo') return
     fetch('/api/account')
       .then((response) => response.json())
-      .then((body: { account: unknown; connecting: boolean }) => setNeedsAccount(!body.account && !body.connecting))
+      .then((body: { account: XAccount | null; signedOut: boolean; connecting: boolean }) => {
+        setAccount(body.account)
+        setAccountSignedOut(body.signedOut)
+        setNeedsAccount(source === 'empty' && !body.account && !body.connecting)
+      })
       .catch(() => undefined)
   }, [])
+  useEffect(loadAccount, [loadAccount])
   const [budget, setBudget] = useState(loadBudget)
   // null means: follow the system setting.
   const [theme, setTheme] = useState(loadTheme)
@@ -161,7 +196,8 @@ export default function App() {
   const newCount = stories.filter(isNew).length
   const readCount = stories.filter((s) => read.includes(s.id)).length
   // Most recently saved first
-  const savedStories = saved.flatMap((id) => everyStory.find((s) => s.id === id) ?? [])
+  const findStory = (id: string) => everyStory.find((s) => s.id === id) ?? savedCopies[id]
+  const savedStories = saved.flatMap((id) => findStory(id) ?? [])
   const isHidden = (story: StoryData) => !showRead && read.includes(story.id)
   const visible = stories.filter((s) => !isHidden(s))
   // The front page re-forms around what is left: the first unread top story leads.
@@ -170,7 +206,7 @@ export default function App() {
     .map((section) => ({ ...section, stories: section.stories.filter((s) => !isHidden(s)) }))
     .filter((section) => section.stories.length > 0)
   const readerStories = readerIds
-    ? readerIds.flatMap((id) => everyStory.find((s) => s.id === id) ?? [])
+    ? readerIds.flatMap((id) => findStory(id) ?? [])
     : stories
 
   const markStoryRead = useCallback(
@@ -208,13 +244,21 @@ export default function App() {
     [everyStory],
   )
 
-  const toggleSaved = useCallback((id: string) => {
-    setSaved((current) => {
-      const next = current.includes(id) ? current.filter((s) => s !== id) : [id, ...current]
+  const toggleSaved = useCallback(
+    (id: string) => {
+      const saving = !saved.includes(id)
+      const next = saving ? [id, ...saved] : saved.filter((s) => s !== id)
       localStorage.setItem(SAVED_KEY, JSON.stringify(next))
-      return next
-    })
-  }, [])
+      setSaved(next)
+      const copies = { ...savedCopies }
+      const story = everyStory.find((s) => s.id === id)
+      if (saving && story) copies[id] = story
+      if (!saving) delete copies[id]
+      storeSavedCopies(copies)
+      setSavedCopies(copies)
+    },
+    [saved, savedCopies, everyStory],
+  )
 
   useEffect(() => {
     const onChange = () => setSystemIsDark(systemDark.matches)
@@ -236,6 +280,23 @@ export default function App() {
     setReaderIds(null)
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
+
+  // Escape leaves Settings. In a field it first lets go of the field, so a slip does not lose the page.
+  useEffect(() => {
+    if (view !== 'settings') return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.matches('input, textarea, select')) {
+        focused.blur()
+        return
+      }
+      setView('edition')
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view])
 
   // The reader opens over the page you were on, which stays where you left it.
   const enterReader = (list: StoryData[], index: number) => {
@@ -261,7 +322,7 @@ export default function App() {
 
   // Opening a story puts it alone on the page; Next carries on through the list it came from.
   const openStory = (id: string) => {
-    const story = everyStory.find((s) => s.id === id)
+    const story = findStory(id)
     if (!story) return
     const from = view === 'saved' ? savedStories : view === 'following' ? followed : visible
     const list = from.includes(story) ? from : [story]
@@ -350,7 +411,9 @@ export default function App() {
     ) : null
 
   const isEmpty = demo === 'empty' || source === 'empty'
-  const isSignedOut = demo === 'signed-out' || signedOut
+  const isSignedOut = demo === 'signed-out' || accountSignedOut
+  const accountStatus: AccountStatus =
+    source === 'demo' ? 'demo' : !account ? 'none' : isSignedOut ? 'signed-out' : 'connected'
 
   const viewTabs = (className: string) => (
     <nav className={className} aria-label="Views">
@@ -401,29 +464,27 @@ export default function App() {
               ? 'First edition in progress'
               : `${source === 'demo' ? 'Demo edition · ' : ''}Updated ${clock(edition.updatedAt)}`}
           </span>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Settings"
-            title="Settings"
-            aria-current={view === 'settings' ? 'page' : undefined}
-            onClick={() => show('settings')}
-          >
-            <SettingsIcon size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={shownTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={shownTheme === 'dark' ? 'Light mode' : 'Dark mode'}
-            onClick={switchTheme}
-          >
-            {shownTheme === 'dark' ? (
-              <Sun size={18} strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <Moon size={18} strokeWidth={2} aria-hidden="true" />
-            )}
-          </button>
+          <div className="masthead__tools">
+            <AccountMenu
+              account={account}
+              status={accountStatus}
+              onSettings={() => show('settings')}
+              onSignedOut={() => setAccountSignedOut(true)}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={shownTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={shownTheme === 'dark' ? 'Light mode' : 'Dark mode'}
+              onClick={switchTheme}
+            >
+              {shownTheme === 'dark' ? (
+                <Sun size={18} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Moon size={18} strokeWidth={2} aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
         <h1 className="nameplate">
           <span className="nameplate__mark">Buzz</span> Board
@@ -512,7 +573,13 @@ export default function App() {
       )}
 
       {view === 'settings' ? (
-        <Settings onBack={() => show('edition')} />
+        <Settings
+          onBack={() => show('edition')}
+          onAccount={(next, isOut) => {
+            setAccount(next)
+            setAccountSignedOut(isOut)
+          }}
+        />
       ) : isEmpty ? (
         <main className="empty">
           {needsAccount ? (

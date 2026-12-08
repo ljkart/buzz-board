@@ -67,10 +67,32 @@ interface AccountState {
 }
 
 /** The X account whose timeline becomes the edition: connect one, see which it is, or switch. */
-function XAccount() {
+function XAccount({ onAccount }: { onAccount: (account: AccountState['account'], signedOut: boolean) => void }) {
   const [state, setState] = useState<AccountState | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+
+  // The masthead shows the same account, so it hears about every change.
+  useEffect(() => {
+    if (state) onAccount(state.account, state.signedOut)
+  }, [state, onAccount])
+
+  const signOut = async () => {
+    setLeaving(false)
+    setFailed(null)
+    try {
+      const response = await fetch('/api/account/signout', asJson('POST', {}))
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        setFailed(body.error ?? 'Signing out failed.')
+        return
+      }
+      setState(await api<AccountState>('/api/account'))
+    } catch {
+      setFailed('The local server did not answer.')
+    }
+  }
   // The edition time when a sign-in was started here, to tell when a new one has arrived.
   const [startedAt, setStartedAt] = useState<{ updatedAt: string | null } | null>(null)
 
@@ -153,6 +175,18 @@ function XAccount() {
           </button>
         </p>
       )}
+      {leaving && account && (
+        <p className="settings__message">
+          Sign out of @{account.handle}? The editions already made stay on this computer. No new ones arrive until you
+          sign in again.{' '}
+          <button type="button" className="text-button" onClick={() => void signOut()}>
+            Sign out
+          </button>{' '}
+          <button type="button" className="text-button" onClick={() => setLeaving(false)}>
+            Cancel
+          </button>
+        </p>
+      )}
       {ready && (
         <p className="settings__message" role="status">
           Your edition is ready.{' '}
@@ -174,7 +208,7 @@ function XAccount() {
         </p>
       )}
 
-      {!working && !confirming && (
+      {!working && !confirming && !leaving && (
         <p className="settings__actions">
           {(!account || state.signedOut) && (
             <button type="button" className="button" onClick={() => void connect(false)}>
@@ -190,6 +224,11 @@ function XAccount() {
               Connect another account
             </button>
           )}
+          {account && !state.signedOut && (
+            <button type="button" className="text-button" onClick={() => setLeaving(true)}>
+              Sign out
+            </button>
+          )}
         </p>
       )}
     </section>
@@ -199,7 +238,13 @@ function XAccount() {
 type Filter = 'suggested' | 'free' | 'all'
 
 /** Who writes the stories, with which model, and the keys for it. Every choice is saved as it is made. */
-export function Settings({ onBack }: { onBack: () => void }) {
+export function Settings({
+  onBack,
+  onAccount,
+}: {
+  onBack: () => void
+  onAccount: (account: { name: string; handle: string } | null, signedOut: boolean) => void
+}) {
   const [saved, setSaved] = useState<Saved | null>(null)
   const [writer, setWriter] = useState<Writer>('basic')
   const [models, setModels] = useState<{ writer: Writer; list: ModelChoice[]; error?: string } | null>(null)
@@ -379,6 +424,9 @@ export function Settings({ onBack }: { onBack: () => void }) {
           <button type="button" className="text-button" onClick={onBack}>
             Back to the edition
           </button>
+          <kbd className="settings__esc" aria-hidden="true">
+            Esc
+          </kbd>
         </p>
       </header>
 
@@ -392,7 +440,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
         </div>
       ) : (
         <>
-          <XAccount />
+          <XAccount onAccount={onAccount} />
           <SectionsEditor hasModel={saved !== null && saved.writer !== 'basic'} />
           <div className="settings__form">
             <fieldset className="settings__group">

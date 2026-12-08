@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { collect, connect } from './collector.ts'
+import { collect, connect, signOut } from './collector.ts'
 import type { Account } from './collector.ts'
 import {
   DEFAULT_MODEL,
@@ -50,6 +50,7 @@ async function connectAccount(fresh: boolean): Promise<Account | null> {
     if (account) {
       rememberAccount(account)
       setMeta('signedOut', '0')
+      setMeta('leftByChoice', '0')
       setMeta('lastError', '')
       console.log(`Connected to X as @${account.handle}.`)
     } else {
@@ -87,6 +88,8 @@ async function runOnce(): Promise<void> {
     console.log('No X account is connected yet. Connect one from Settings, or run "npm run login".')
     return
   }
+  // Signed out on purpose: nothing to read until someone signs in again.
+  if (getMeta('leftByChoice') === '1') return
   running = true
   begin('collecting')
   try {
@@ -182,7 +185,8 @@ async function checkKey(): Promise<{ ok: boolean; note: string }> {
 
 /** A price a person can weigh: what one edition costs, and a month of them. */
 function perEdition(dollars: number): string {
-  const each = dollars < 0.01 ? `${(dollars * 100).toFixed(1)}¢` : `$${dollars.toFixed(2)}`
+  const cents = dollars * 100
+  const each = cents < 10 ? `${Number(cents.toFixed(1))}¢` : cents < 100 ? `${cents.toFixed(0)}¢` : `$${dollars.toFixed(2)}`
   const perDay = (24 * 60) / INTERVAL_MINUTES
   return `About ${each} an edition, $${(dollars * perDay * 30).toFixed(0)} a month`
 }
@@ -360,6 +364,24 @@ function serve() {
           updatedAt: latestEdition()?.updatedAt ?? null,
           lastError: getMeta('lastError') || null,
         })
+      } else if (route === 'POST /api/account/signout') {
+        // Ends the X session in Buzz Board's own Chrome profile. Editions already made stay on this computer.
+        if (connecting) return send(response, 409, { error: 'A sign-in window is open. Close it first.' })
+        if (running) return send(response, 409, { error: 'Buzz Board is reading your timeline. Try again in a minute.' })
+        connecting = true
+        try {
+          await signOut()
+          setMeta('signedOut', '1')
+          setMeta('leftByChoice', '1')
+          setMeta('lastError', '')
+          console.log('Signed out of X.')
+          send(response, 200, { account: savedAccount(), signedOut: true })
+        } catch (error) {
+          send(response, 500, { error: 'Signing out failed. Is another Buzz Board window of Chrome open?' })
+          console.error('Signing out failed:', error instanceof Error ? error.message : error)
+        } finally {
+          connecting = false
+        }
       } else if (route === 'POST /api/account/connect') {
         // Opens a Chrome window on this computer. The person signs in there themself.
         const body = await readBody(request)

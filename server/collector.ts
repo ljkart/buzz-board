@@ -98,6 +98,16 @@ function hasSession(): boolean {
   }
 }
 
+/** Signs out of X in Buzz Board's own Chrome profile. Your everyday Chrome is not touched. */
+export async function signOut(): Promise<void> {
+  const context = await open(true)
+  try {
+    await context.clearCookies()
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}
+
 /**
  * Opens an ordinary Chrome window so you can sign in to X yourself, by password or with Google or Apple.
  * Nothing controls that window, and Buzz Board never sees your password. It closes by itself once you are signed in.
