@@ -1,0 +1,44 @@
+{
+  "name": "buzz-board",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Your X timeline as a magazine: posts grouped into stories with headlines, summaries and sections.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ljkart/buzz-board.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "login": "node server/main.ts login",
+    "collect": "node server/main.ts collect",
+    "serve": "node server/main.ts serve",
+    "writer": "node server/main.ts writer",
+    "publish-edition": "node server/main.ts publish"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/faustina": "^5.3.1",
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15",
+    "lucide-react": "^1.88.0",
+    "playwright-core": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

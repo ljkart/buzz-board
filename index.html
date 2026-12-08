@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Your X timeline as a magazine: posts grouped into stories with headlines, summaries and sections." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f6ee" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12110c" />
+    <script>
+      // Apply a saved light/dark choice before first paint. Without one, the page follows the system setting.
+      try {
+        var theme = localStorage.getItem('buzzboard:theme')
+        if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme
+      } catch (e) {}
+    </script>
+    <title>Buzz Board</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

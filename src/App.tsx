@@ -1,0 +1,859 @@
+import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Settings as SettingsIcon, Sun, Zap } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { EditionProgress } from './components/EditionProgress'
+import { QuickRead } from './components/QuickRead'
+import { Settings } from './components/Settings'
+import type { QuickPosition } from './components/QuickRead'
+import { Story } from './components/Story'
+import { allStories, edition, isNextEdition, signedOut, source } from './data/edition'
+import type { Story as StoryData } from './data/edition'
+import { pickForBudget, totalMinutes } from './lib/budget'
+import { clock, longDate, relativeTime, shortDate } from './lib/time'
+
+const LAST_READ_KEY = 'buzzboard:lastRead'
+const SAVED_KEY = 'buzzboard:saved'
+const READ_KEY = 'buzzboard:read'
+const BUDGET_KEY = 'buzzboard:budget'
+const FOLLOWING_KEY = 'buzzboard:following'
+const THEME_KEY = 'buzzboard:theme'
+const LOADED_AT = new Date().toISOString()
+
+type Theme = 'light' | 'dark'
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
+// A reload while the reader was open leaves its history marker behind; the reader starts closed, so clear it.
+if ((window.history.state as { reader?: boolean } | null)?.reader) window.history.replaceState(null, '')
+
+function loadTheme(): Theme | null {
+  const stored = localStorage.getItem(THEME_KEY)
+  return stored === 'light' || stored === 'dark' ? stored : null
+}
+const BUDGET_CHOICES = [2, 5, 15]
+
+// Preview states for design review: ?demo=empty, ?demo=signed-out, ?demo=reset
+const demo = new URLSearchParams(window.location.search).get('demo')
+
+function loadLastRead(): string {
+  if (demo === 'reset') localStorage.removeItem(LAST_READ_KEY)
+  return localStorage.getItem(LAST_READ_KEY) ?? edition.defaultLastReadAt
+}
+
+function loadSaved(): string[] {
+  if (demo === 'reset') localStorage.removeItem(SAVED_KEY)
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+// Read marks belong to one edition; a new edition starts unread.
+function loadRead(): string[] {
+  if (demo === 'reset') localStorage.removeItem(READ_KEY)
+  try {
+    const parsed = JSON.parse(localStorage.getItem(READ_KEY) ?? 'null') as { edition?: unknown; ids?: unknown } | null
+    if (!parsed || parsed.edition !== edition.updatedAt || !Array.isArray(parsed.ids)) return []
+    return parsed.ids.filter((id): id is string => typeof id === 'string')
+  } catch {
+    return []
+  }
+}
+
+function storeRead(ids: string[]) {
+  localStorage.setItem(READ_KEY, JSON.stringify({ edition: edition.updatedAt, ids }))
+}
+
+/** Followed stories: the last version the reader saw, and a name to show when the story is not in the edition. */
+type Following = Record<string, { seenAt: string; title?: string }>
+
+function loadFollowing(): Following {
+  if (demo === 'reset') localStorage.removeItem(FOLLOWING_KEY)
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(FOLLOWING_KEY) ?? '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const entries = Object.entries(parsed).filter(
+      (entry): entry is [string, { seenAt: string; title?: unknown }] =>
+        typeof (entry[1] as { seenAt?: unknown })?.seenAt === 'string',
+    )
+    return Object.fromEntries(
+      entries.map(([id, value]) => [
+        id,
+        { seenAt: value.seenAt, title: typeof value.title === 'string' ? value.title : undefined },
+      ]),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function loadBudget(): number | null {
+  if (demo === 'reset') localStorage.removeItem(BUDGET_KEY)
+  const stored = Number(localStorage.getItem(BUDGET_KEY))
+  return BUDGET_CHOICES.includes(stored) ? stored : null
+}
+
+type View = 'edition' | 'following' | 'saved' | 'settings'
+
+export default function App() {
+  const [lastRead, setLastRead] = useState(loadLastRead)
+  const [read, setRead] = useState(loadRead)
+  const [undoTo, setUndoTo] = useState<{ lastRead: string; read: string[] } | null>(null)
+  // Read stories leave the edition unless the reader asks to see them.
+  const [showRead, setShowRead] = useState(false)
+  // The stories the reader steps through, fixed when it opens so the list does not shrink while reading.
+  const [readerIds, setReaderIds] = useState<string[] | null>(null)
+  const [saved, setSaved] = useState(loadSaved)
+  const [view, setView] = useState<View>('edition')
+  // A new user has a running server but no X account yet.
+  const [needsAccount, setNeedsAccount] = useState(false)
+  useEffect(() => {
+    if (source !== 'empty') return
+    fetch('/api/account')
+      .then((response) => response.json())
+      .then((body: { account: unknown; connecting: boolean }) => setNeedsAccount(!body.account && !body.connecting))
+      .catch(() => undefined)
+  }, [])
+  const [budget, setBudget] = useState(loadBudget)
+  // null means: follow the system setting.
+  const [theme, setTheme] = useState(loadTheme)
+  const [systemIsDark, setSystemIsDark] = useState(systemDark.matches)
+  const [following, setFollowing] = useState(loadFollowing)
+  // What the reader had seen when this visit began. Updates are measured against it, so they stay put while reading.
+  const [seenAtLoad] = useState(following)
+  const [quick, setQuick] = useState<QuickPosition>({ filter: 'all', index: 0 })
+  // A newer edition is waiting on the local server.
+  const [newerEdition, setNewerEdition] = useState(false)
+
+  const everyStory = useMemo(() => allStories(edition), [])
+  const fullMinutes = Math.ceil(totalMinutes(everyStory))
+  // Only offer budgets shorter than the whole edition.
+  const budgetChoices = BUDGET_CHOICES.filter((minutes) => minutes < fullMinutes)
+  const activeBudget = budget !== null && budgetChoices.includes(budget) ? budget : null
+  // Followed stories that changed since the reader last saw them.
+  const updates = everyStory.filter(
+    (story) =>
+      story.update !== undefined &&
+      following[story.id] !== undefined &&
+      seenAtLoad[story.id] !== undefined &&
+      story.updatedAt > seenAtLoad[story.id].seenAt,
+  )
+  const followed = everyStory.filter((story) => following[story.id] !== undefined)
+  const followCount = Object.keys(following).length
+  const followedQuiet = followed.filter((story) => !updates.includes(story))
+  // Followed stories that are not part of this edition.
+  const followedAway = Object.entries(following).filter(([id]) => !everyStory.some((story) => story.id === id))
+  const picked =
+    activeBudget === null
+      ? null
+      : pickForBudget(edition, activeBudget, (story) => story.updatedAt > lastRead, updates)
+  const inBudget = (story: StoryData) => picked === null || picked.has(story.id)
+
+  // Everything below works on the stories that fit the time budget.
+  const stories = everyStory.filter(inBudget)
+  const numberOf = new Map(stories.map((s, i) => [s.id, i + 1]))
+  const total = stories.length
+  const secondaries = edition.secondaries.filter(inBudget)
+  const sections = edition.sections
+    .map((section) => ({ ...section, stories: section.stories.filter(inBudget) }))
+    .filter((section) => section.stories.length > 0)
+  // "New" means it arrived since your last visit and you have not opened it yet.
+  const isNew = (story: StoryData) => story.updatedAt > lastRead && !read.includes(story.id)
+  const newCount = stories.filter(isNew).length
+  const readCount = stories.filter((s) => read.includes(s.id)).length
+  // Most recently saved first
+  const savedStories = saved.flatMap((id) => everyStory.find((s) => s.id === id) ?? [])
+  const isHidden = (story: StoryData) => !showRead && read.includes(story.id)
+  const visible = stories.filter((s) => !isHidden(s))
+  // The front page re-forms around what is left: the first unread top story leads.
+  const topStories = [edition.lead, ...secondaries].filter((s) => !isHidden(s))
+  const visibleSections = sections
+    .map((section) => ({ ...section, stories: section.stories.filter((s) => !isHidden(s)) }))
+    .filter((section) => section.stories.length > 0)
+  const readerStories = readerIds
+    ? readerIds.flatMap((id) => everyStory.find((s) => s.id === id) ?? [])
+    : stories
+
+  const markStoryRead = useCallback(
+    (id: string) => {
+      setRead((current) => {
+        if (current.includes(id)) return current
+        const next = [...current, id]
+        storeRead(next)
+        return next
+      })
+      // Reading a followed story means its latest update has been seen.
+      const story = everyStory.find((s) => s.id === id)
+      setFollowing((current) => {
+        if (!story || !current[id] || current[id].seenAt === story.updatedAt) return current
+        const next = { ...current, [id]: { ...current[id], seenAt: story.updatedAt } }
+        localStorage.setItem(FOLLOWING_KEY, JSON.stringify(next))
+        return next
+      })
+    },
+    [everyStory],
+  )
+
+  const toggleFollow = useCallback(
+    (id: string) => {
+      const story = everyStory.find((s) => s.id === id)
+      setFollowing((current) => {
+        const next = { ...current }
+        if (next[id]) delete next[id]
+        else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
+        else return current
+        localStorage.setItem(FOLLOWING_KEY, JSON.stringify(next))
+        return next
+      })
+    },
+    [everyStory],
+  )
+
+  const toggleSaved = useCallback((id: string) => {
+    setSaved((current) => {
+      const next = current.includes(id) ? current.filter((s) => s !== id) : [id, ...current]
+      localStorage.setItem(SAVED_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    const onChange = () => setSystemIsDark(systemDark.matches)
+    systemDark.addEventListener('change', onChange)
+    return () => systemDark.removeEventListener('change', onChange)
+  }, [])
+
+  const shownTheme: Theme = theme ?? (systemIsDark ? 'dark' : 'light')
+
+  const switchTheme = () => {
+    const next: Theme = shownTheme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    localStorage.setItem(THEME_KEY, next)
+    document.documentElement.style.colorScheme = next
+  }
+
+  const show = (next: View) => {
+    setView(next)
+    setReaderIds(null)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  // The reader opens over the page you were on, which stays where you left it.
+  const enterReader = (list: StoryData[], index: number) => {
+    setReaderIds(list.map((s) => s.id))
+    setQuick({ filter: 'all', index })
+    // The browser's Back button closes the reader.
+    window.history.pushState({ reader: true }, '')
+  }
+
+  const leaveReader = useCallback(() => setReaderIds(null), [])
+
+  const exitReader = () => {
+    if (readerIds === null) return
+    leaveReader()
+    if ((window.history.state as { reader?: boolean } | null)?.reader) window.history.back()
+  }
+
+  // Quick read runs through what you have not read yet.
+  const enterQuick = () => {
+    const unread = stories.filter((s) => !read.includes(s.id))
+    enterReader(unread.length > 0 ? unread : stories, 0)
+  }
+
+  // Opening a story puts it alone on the page; Next carries on through the list it came from.
+  const openStory = (id: string) => {
+    const story = everyStory.find((s) => s.id === id)
+    if (!story) return
+    const from = view === 'saved' ? savedStories : view === 'following' ? followed : visible
+    const list = from.includes(story) ? from : [story]
+    markStoryRead(id)
+    enterReader(list, list.indexOf(story))
+  }
+
+  const chooseBudget = (minutes: number | null) => {
+    setBudget(minutes)
+    setQuick({ filter: 'all', index: 0 })
+    if (minutes === null) localStorage.removeItem(BUDGET_KEY)
+    else localStorage.setItem(BUDGET_KEY, String(minutes))
+  }
+
+  const markRead = () => {
+    const all = everyStory.map((s) => s.id)
+    setUndoTo({ lastRead, read })
+    setLastRead(edition.updatedAt)
+    setRead(all)
+    localStorage.setItem(LAST_READ_KEY, edition.updatedAt)
+    storeRead(all)
+  }
+
+  const readerOpen = readerIds !== null
+  useEffect(() => {
+    if (!readerOpen) return
+    window.addEventListener('popstate', leaveReader)
+    return () => window.removeEventListener('popstate', leaveReader)
+  }, [readerOpen, leaveReader])
+
+  // Ask the local server now and then whether a newer edition is out. It is offered, never swapped in mid-read.
+  useEffect(() => {
+    if (source === 'demo') return
+    const check = async () => {
+      try {
+        const response = await fetch('/api/status')
+        const status = (await response.json()) as { updatedAt: string | null }
+        if (!status.updatedAt) return
+        if (source === 'empty') window.location.reload()
+        else if (status.updatedAt > edition.updatedAt) setNewerEdition(true)
+      } catch {
+        // The server is not reachable right now; try again next time.
+      }
+    }
+    const timer = window.setInterval(check, 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const undoMarkRead = () => {
+    if (!undoTo) return
+    setLastRead(undoTo.lastRead)
+    setRead(undoTo.read)
+    localStorage.setItem(LAST_READ_KEY, undoTo.lastRead)
+    storeRead(undoTo.read)
+    setUndoTo(null)
+  }
+
+  const storyProps = (story: StoryData) => ({
+    number: numberOf.get(story.id) ?? 0,
+    total,
+    isNew: isNew(story),
+    isRead: read.includes(story.id),
+    isSaved: saved.includes(story.id),
+    isFollowed: following[story.id] !== undefined,
+    hasUpdate: updates.includes(story),
+    editionTime: edition.updatedAt,
+    onOpen: openStory,
+    onSave: toggleSaved,
+  })
+
+  const readToggle =
+    readCount > 0 ? (
+      <button
+        type="button"
+        className="text-button status__read"
+        aria-pressed={showRead}
+        onClick={() => setShowRead((current) => !current)}
+      >
+        {showRead ? (
+          <EyeOff size={16} strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <Eye size={16} strokeWidth={2} aria-hidden="true" />
+        )}
+        {showRead ? 'Hide read' : `Show ${readCount} read`}
+      </button>
+    ) : null
+
+  const isEmpty = demo === 'empty' || source === 'empty'
+  const isSignedOut = demo === 'signed-out' || signedOut
+
+  const viewTabs = (className: string) => (
+    <nav className={className} aria-label="Views">
+      <button type="button" aria-current={view === 'edition' ? 'page' : undefined} onClick={() => show('edition')}>
+        <Newspaper size={18} strokeWidth={2} aria-hidden="true" />
+        Edition
+      </button>
+      <button type="button" onClick={enterQuick}>
+        <Zap size={18} strokeWidth={2} aria-hidden="true" />
+        Quick read
+      </button>
+      <button
+        type="button"
+        aria-current={view === 'following' ? 'page' : undefined}
+        onClick={() => show('following')}
+      >
+        <Bell size={18} strokeWidth={2} aria-hidden="true" />
+        <span>
+          Following <span className="jump__count">{followCount}</span>
+        </span>
+      </button>
+      <button type="button" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => show('saved')}>
+        <Bookmark size={18} strokeWidth={2} aria-hidden="true" />
+        <span>
+          Saved <span className="jump__count">{saved.length}</span>
+        </span>
+      </button>
+    </nav>
+  )
+
+  // Before the first edition exists there is no edition date to show, so the masthead carries today's.
+  const mastheadDate = source === 'empty' ? LOADED_AT : edition.updatedAt
+
+  return (
+    <div className="page" id="top">
+      <header className="masthead">
+        <p className="masthead__date">
+          <time dateTime={mastheadDate.slice(0, 10)}>
+            <span className="masthead__date-long">{longDate(mastheadDate)}</span>
+            <span className="masthead__date-short" aria-hidden="true">
+              {shortDate(mastheadDate)}
+            </span>
+          </time>
+        </p>
+        <div className="masthead__edition">
+          <span>
+            {isEmpty
+              ? 'First edition in progress'
+              : `${source === 'demo' ? 'Demo edition · ' : ''}Updated ${clock(edition.updatedAt)}`}
+          </span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Settings"
+            title="Settings"
+            aria-current={view === 'settings' ? 'page' : undefined}
+            onClick={() => show('settings')}
+          >
+            <SettingsIcon size={18} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={shownTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={shownTheme === 'dark' ? 'Light mode' : 'Dark mode'}
+            onClick={switchTheme}
+          >
+            {shownTheme === 'dark' ? (
+              <Sun size={18} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Moon size={18} strokeWidth={2} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <h1 className="nameplate">
+          <span className="nameplate__mark">Buzz</span> Board
+        </h1>
+        {!isEmpty && view !== 'settings' && budgetChoices.length > 0 && (
+          <div className="budget">
+            <span className="budget__label" id="budget-label">
+              I have
+            </span>
+            <div className="budget__options" role="group" aria-labelledby="budget-label">
+              {budgetChoices.map((minutes) => (
+                <button
+                  type="button"
+                  key={minutes}
+                  aria-pressed={activeBudget === minutes}
+                  onClick={() => chooseBudget(minutes)}
+                >
+                  {minutes} min
+                </button>
+              ))}
+              <button type="button" aria-pressed={activeBudget === null} onClick={() => chooseBudget(null)}>
+                All<span className="budget__all-time"> · {fullMinutes} min</span>
+              </button>
+            </div>
+            <span className="budget__fit">
+              {activeBudget === null ? `${total} stories` : `${total} of ${everyStory.length} stories`}
+            </span>
+          </div>
+        )}
+        {!isEmpty && view !== 'settings' && (
+          <p className="status" role="status">
+            {newerEdition && (
+              <button type="button" className="button status__newer" onClick={() => window.location.reload()}>
+                New edition ready
+              </button>
+            )}
+            {newCount > 0 ? (
+              <>
+                <mark className="new new--count">{newCount} new</mark>
+                <span className="status__long">since you last read at {clock(lastRead)}</span>
+                {readToggle}
+                <button type="button" className="text-button status__mark" onClick={markRead}>
+                  <CheckCheck size={16} strokeWidth={2.25} aria-hidden="true" />
+                  Mark all as read
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  Nothing new<span className="status__long"> since you read at {clock(lastRead)}</span>.
+                </span>
+                {readToggle}
+                {readCount < total && !undoTo && (
+                  <button type="button" className="text-button" onClick={markRead}>
+                    Mark all as read
+                  </button>
+                )}
+                {undoTo && (
+                  <button type="button" className="text-button" onClick={undoMarkRead}>
+                    Undo
+                  </button>
+                )}
+              </>
+            )}
+          </p>
+        )}
+      </header>
+
+      {source !== 'demo' && (
+        <EditionProgress
+          onFinished={(updatedAt) => {
+            if (!updatedAt) return
+            if (source === 'empty') window.location.reload()
+            else if (updatedAt > edition.updatedAt) setNewerEdition(true)
+          }}
+        />
+      )}
+
+      {isSignedOut && (
+        <p className="notice" role="alert">
+          <strong>This edition is not updating.</strong> X signed Buzz Board out, so no new posts are being collected.
+          <button type="button" className="text-button" onClick={() => show('settings')}>
+            Sign in again in Settings
+          </button>
+        </p>
+      )}
+
+      {view === 'settings' ? (
+        <Settings onBack={() => show('edition')} />
+      ) : isEmpty ? (
+        <main className="empty">
+          {needsAccount ? (
+            <>
+              <h2 className="empty__title">Connect your X account to get your first edition.</h2>
+              <p className="empty__text">
+                You sign in to X once, in a Chrome window on this computer. Buzz Board then reads your timeline every
+                hour and turns it into stories.
+              </p>
+              <p>
+                <button type="button" className="button" onClick={() => show('settings')}>
+                  Connect X account
+                </button>
+              </p>
+            </>
+          ) : (
+            <>
+          <h2 className="empty__title">Your first edition is being put together.</h2>
+          <p className="empty__text">
+            {source === 'empty'
+              ? 'Buzz Board is reading your timeline now. The first edition appears here by itself in a few minutes, and a new one arrives every hour after that.'
+              : `Buzz Board is reading your timeline now. It needs about an hour of posts to group them into stories, so the first edition will be ready at ${clock(edition.nextRefreshAt)}. After that, a new one arrives every 30 minutes.`}
+          </p>
+            </>
+          )}
+        </main>
+      ) : view === 'following' ? (
+        <>
+          <div className="jump">{viewTabs('views views--inline')}</div>
+
+          <main className="saved">
+            {followCount === 0 ? (
+              <>
+                <header className="section__head">
+                  <h2>Following</h2>
+                  <p>0 stories</p>
+                </header>
+                <div className="saved__empty">
+                  <p className="saved__empty-title">You’re not following any stories.</p>
+                  <p className="saved__empty-text">
+                    Open a story that will run for days, such as a strike or an outage, and press Follow. Later
+                    editions then show you only what changed.
+                  </p>
+                  <button type="button" className="button" onClick={() => show('edition')}>
+                    Back to the edition
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {updates.length > 0 && (
+                  <section className="saved__group" aria-labelledby="following-updated">
+                    <header className="section__head">
+                      <h2 id="following-updated">Updated in this edition</h2>
+                      <p>
+                        {updates.length} {updates.length === 1 ? 'story' : 'stories'}
+                      </p>
+                    </header>
+                    <div className="saved__list">
+                      {updates.map((story) => (
+                        <Story key={story.id} story={story} variant="brief" showSection {...storyProps(story)} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {followedQuiet.length > 0 && (
+                  <section className="saved__group" aria-labelledby="following-quiet">
+                    <header className="section__head">
+                      <h2 id="following-quiet">No change in this edition</h2>
+                      <p>
+                        {followedQuiet.length} {followedQuiet.length === 1 ? 'story' : 'stories'}
+                      </p>
+                    </header>
+                    <div className="saved__list">
+                      {followedQuiet.map((story) => (
+                        <Story key={story.id} story={story} variant="brief" showSection {...storyProps(story)} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {followedAway.length > 0 && (
+                  <section className="saved__group" aria-labelledby="following-away">
+                    <header className="section__head">
+                      <h2 id="following-away">Not in this edition</h2>
+                      <p>
+                        {followedAway.length} {followedAway.length === 1 ? 'story' : 'stories'}
+                      </p>
+                    </header>
+                    <ul className="away">
+                      {followedAway.map(([id, record]) => (
+                        <li className="away__item" key={id}>
+                          <span className="away__title">{record.title ?? 'A story you followed'}</span>
+                          <button type="button" className="text-button" onClick={() => toggleFollow(id)}>
+                            Stop following
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            )}
+          </main>
+        </>
+      ) : view === 'saved' ? (
+        <>
+          <div className="jump">{viewTabs('views views--inline')}</div>
+
+          <main className="saved">
+            <header className="section__head">
+              <h2>Saved for later</h2>
+              <p>
+                {savedStories.length} {savedStories.length === 1 ? 'story' : 'stories'}
+              </p>
+            </header>
+            {savedStories.length === 0 ? (
+              <div className="saved__empty">
+                <p className="saved__empty-title">Nothing saved yet.</p>
+                <p className="saved__empty-text">
+                  Tap the bookmark on any story to keep it here after today’s edition has gone. Saved stories stay
+                  until you remove them.
+                </p>
+                <button type="button" className="button" onClick={() => show('edition')}>
+                  Back to the edition
+                </button>
+              </div>
+            ) : (
+              <div className="saved__list">
+                {savedStories.map((story) => (
+                  <Story
+                    key={story.id}
+                    story={story}
+                    variant="brief"
+                    showSection
+                    {...storyProps(story)}
+                  />
+                ))}
+              </div>
+            )}
+          </main>
+        </>
+      ) : (
+        <>
+          <div className="jump">
+            <nav className="jump__sections" aria-label="Sections">
+              {topStories.length > 0 && (
+                <a href="#top-stories">
+                  Top <span className="jump__count">{topStories.length}</span>
+                </a>
+              )}
+              {visibleSections.map((section) => {
+                const fresh = section.stories.filter(isNew).length
+                return (
+                  <a href={`#section-${section.id}`} key={section.id}>
+                    <span className="jump__long">{section.name}</span>
+                    <span className="jump__short">{section.shortName}</span>{' '}
+                    <span className="jump__count">{section.stories.length}</span>
+                    {fresh > 0 && (
+                      <mark className="new">
+                        {fresh}
+                        <span className="jump__new-word"> new</span>
+                      </mark>
+                    )}
+                  </a>
+                )
+              })}
+            </nav>
+            {viewTabs('views views--inline')}
+          </div>
+
+          {followCount > 0 && (
+            <section className="following" aria-labelledby="following-title">
+              <div className="following__head">
+                <h2 className="following__title" id="following-title">
+                  Following
+                </h2>
+                <button type="button" className="text-button" onClick={() => show('following')}>
+                  See all {followCount}
+                </button>
+              </div>
+              {updates.length === 0 ? (
+                <p className="following__quiet">
+                  {followCount === 1 ? '1 story' : `${followCount} stories`}. No updates in this edition.
+                </p>
+              ) : (
+                <ul className="following__list">
+                  {updates.map((story) => (
+                    <li className="following__item" key={story.id} data-read={read.includes(story.id) || undefined}>
+                      <button type="button" className="following__open" onClick={() => openStory(story.id)}>
+                        <span className="following__topic">
+                          <mark className="new">Update</mark> {story.topic ?? story.headline}
+                        </span>
+                        <span className="following__text">{story.update}</span>
+                      </button>
+                      <p className="following__meta">
+                        <time dateTime={story.updatedAt}>{relativeTime(story.updatedAt, edition.updatedAt)}</time>
+                        {story.concluded && (
+                          <>
+                            <span>Concluded</span>
+                            <button type="button" className="text-button" onClick={() => toggleFollow(story.id)}>
+                              Stop following
+                            </button>
+                          </>
+                        )}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          <main>
+            {visible.length === 0 && (
+              <div className="saved__empty">
+                <p className="saved__empty-title">Nothing left to read.</p>
+                <p className="saved__empty-text">
+                  You have read all {total} stories in this edition. They are hidden, not gone.
+                </p>
+                <button type="button" className="button" onClick={() => setShowRead(true)}>
+                  Show read stories
+                </button>
+              </div>
+            )}
+
+            {topStories.length > 0 && (
+              <section
+                className="top"
+                id="top-stories"
+                aria-label="Top stories"
+                data-solo={topStories.length === 1 || undefined}
+              >
+                <div className="top__lead">
+                  <Story story={topStories[0]} variant="lead" showSection {...storyProps(topStories[0])} />
+                </div>
+                {topStories.length > 1 && (
+                  <div className="top__side">
+                    {topStories.slice(1).map((story) => (
+                      <Story key={story.id} story={story} variant="secondary" showSection {...storyProps(story)} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <div className="sections" data-count={visibleSections.length}>
+              {visibleSections.map((section) => (
+                <section
+                  className="section"
+                  data-size={section.stories.length >= 4 ? 'wide' : undefined}
+                  id={`section-${section.id}`}
+                  key={section.id}
+                  aria-labelledby={`heading-${section.id}`}
+                >
+                  <header className="section__head">
+                    <h2 id={`heading-${section.id}`}>{section.name}</h2>
+                    <p>
+                      {section.stories.length} {section.stories.length === 1 ? 'story' : 'stories'}
+                    </p>
+                  </header>
+                  <div className="section__list">
+                    {section.stories.map((story) => (
+                      <Story
+                        key={story.id}
+                        story={story}
+                        variant="brief"
+                        {...storyProps(story)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </main>
+
+          <footer className="end">
+            <p className="end__count" aria-hidden="true">
+              {total}/{total}
+            </p>
+            <div className="end__body">
+              <h2 className="end__title">You’re caught up.</h2>
+              <p className="end__text">
+                {activeBudget === null
+                  ? `That was every story from ${edition.postCount} posts by ${edition.peopleCount} people you follow.`
+                  : `That was your ${activeBudget}-minute edition: the ${total} biggest of ${everyStory.length} stories.`}{' '}
+                The next edition arrives at {clock(edition.nextRefreshAt)}.
+              </p>
+              <p className="end__actions">
+                {activeBudget !== null && (
+                  <button type="button" className="button" onClick={() => chooseBudget(null)}>
+                    Show all {everyStory.length} · {fullMinutes} min
+                  </button>
+                )}
+                {newCount > 0 && (
+                  <button
+                    type="button"
+                    className={activeBudget === null ? 'button' : 'text-button'}
+                    onClick={markRead}
+                  >
+                    Mark edition as read
+                  </button>
+                )}
+                <a href="#top" className="text-button">
+                  Back to the top
+                </a>
+                {source === 'demo' && (
+                  <a href={isNextEdition ? './' : '?demo=next'} className="text-button">
+                    {isNextEdition ? 'Back to the 08:40 edition (demo)' : 'Preview the 09:10 edition (demo)'}
+                  </a>
+                )}
+              </p>
+            </div>
+          </footer>
+        </>
+      )}
+
+      {!isEmpty && viewTabs('views views--bar')}
+
+      {readerOpen && !isEmpty && (
+        <QuickRead
+          stories={readerStories}
+          editionTotal={everyStory.length}
+          numberOf={numberOf}
+          lastRead={lastRead}
+          editionTime={edition.updatedAt}
+          saved={saved}
+          following={Object.keys(following)}
+          position={quick}
+          onPosition={setQuick}
+          onSave={toggleSaved}
+          onFollow={toggleFollow}
+          onRead={markStoryRead}
+          onExit={exitReader}
+          onShowSaved={() => {
+            window.history.replaceState(null, '')
+            show('saved')
+          }}
+        />
+      )}
+    </div>
+  )
+}

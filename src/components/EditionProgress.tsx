@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from 'react'
+
+interface Status {
+  updatedAt: string | null
+  progress?: { phase: 'idle' | 'collecting' | 'articles' | 'writing' | 'finishing'; detail: string; startedAt: string | null }
+  writerError?: string | null
+}
+
+const PHASES = {
+  collecting: 'Reading your timeline',
+  articles: 'Reading linked articles',
+  writing: 'Writing the stories',
+  finishing: 'Putting the edition together',
+} as const
+
+const STEPS = ['collecting', 'articles', 'writing', 'finishing'] as const
+
+function elapsed(startedAt: string | null, now: number): string {
+  if (!startedAt) return ''
+  const seconds = Math.max(0, Math.round((now - new Date(startedAt).getTime()) / 1000))
+  return seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} sec`
+}
+
+/**
+ * One quiet line while the server makes an edition: what it is doing, for how long, and a way to stop it.
+ * Shows nothing the rest of the time.
+ */
+export function EditionProgress({ onFinished }: { onFinished: (updatedAt: string | null) => void }) {
+  const [status, setStatus] = useState<Status | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [stopping, setStopping] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const wasBusy = useRef(false)
+  const stoppingRef = useRef(false)
+  const finished = useRef(onFinished)
+  useEffect(() => {
+    finished.current = onFinished
+  }, [onFinished])
+
+  const busy = Boolean(status?.progress && status.progress.phase !== 'idle')
+
+  useEffect(() => {
+    let alive = true
+    const check = async () => {
+      try {
+        const next = (await (await fetch('/api/status')).json()) as Status
+        if (!alive) return
+        const isBusy = Boolean(next.progress && next.progress.phase !== 'idle')
+        if (wasBusy.current && !isBusy) {
+          setNote(
+            stoppingRef.current
+              ? 'Cancelled. The current edition stays.'
+              : next.writerError
+                ? `The model failed, so basic grouping was used. ${next.writerError}`
+                : null,
+          )
+          stoppingRef.current = false
+          setStopping(false)
+          finished.current(next.updatedAt)
+        }
+        if (isBusy) setNote(null)
+        wasBusy.current = isBusy
+        setStatus(next)
+        setNow(Date.now())
+      } catch {
+        // The server is not reachable right now; try again next time.
+      }
+    }
+    void check()
+    // Look often while something is being made, rarely otherwise.
+    const timer = window.setInterval(check, busy ? 2000 : 20_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [busy])
+
+  const cancel = async () => {
+    stoppingRef.current = true
+    setStopping(true)
+    await fetch('/api/cancel', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).catch(() => undefined)
+  }
+
+  if (!busy || !status?.progress) {
+    return note ? (
+      <p className="progress" role="status">
+        <span className="progress__text">{note}</span>
+        <button type="button" className="text-button" onClick={() => setNote(null)}>
+          Dismiss
+        </button>
+      </p>
+    ) : null
+  }
+
+  const { phase, detail, startedAt } = status.progress
+  const step = STEPS.indexOf(phase as (typeof STEPS)[number])
+  return (
+    <p className="progress" role="status">
+      <span className="progress__label">New edition</span>
+      <span className="progress__steps" aria-hidden="true">
+        {STEPS.map((name, i) => (
+          <span key={name} data-state={i < step ? 'done' : i === step ? 'now' : 'next'} />
+        ))}
+      </span>
+      <span className="progress__text">
+        {stopping ? 'Stopping…' : PHASES[phase as keyof typeof PHASES]}
+        {!stopping && detail && <span className="progress__detail"> · {detail}</span>}
+        <span className="progress__detail"> · {elapsed(startedAt, now)}</span>
+      </span>
+      {!stopping && (
+        <button type="button" className="text-button" onClick={() => void cancel()}>
+          Cancel
+        </button>
+      )}
+    </p>
+  )
+}
