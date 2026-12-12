@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 
 interface Status {
   updatedAt: string | null
-  progress?: { phase: 'idle' | 'collecting' | 'articles' | 'writing' | 'finishing'; detail: string; startedAt: string | null }
+  progress?: {
+    phase: 'idle' | 'collecting' | 'articles' | 'writing' | 'finishing'
+    detail: string
+    startedAt: string | null
+    /** The desk being made, by name. Null for the timeline. */
+    desk?: string | null
+  }
   writerError?: string | null
 }
 
@@ -25,7 +31,14 @@ function elapsed(startedAt: string | null, now: number): string {
  * One quiet line while the server makes an edition: what it is doing, for how long, and a way to stop it.
  * Shows nothing the rest of the time.
  */
-export function EditionProgress({ onFinished }: { onFinished: (updatedAt: string | null) => void }) {
+export function EditionProgress({
+  desk,
+  onFinished,
+}: {
+  /** The desk this page shows, so "finished" reports that desk's edition. Null for the timeline. */
+  desk: string | null
+  onFinished: (updatedAt: string | null) => void
+}) {
   const [status, setStatus] = useState<Status | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [stopping, setStopping] = useState(false)
@@ -43,7 +56,8 @@ export function EditionProgress({ onFinished }: { onFinished: (updatedAt: string
     let alive = true
     const check = async () => {
       try {
-        const next = (await (await fetch('/api/status')).json()) as Status
+        const query = desk === null ? '' : `?desk=${encodeURIComponent(desk)}`
+        const next = (await (await fetch(`/api/status${query}`)).json()) as Status
         if (!alive) return
         const isBusy = Boolean(next.progress && next.progress.phase !== 'idle')
         if (wasBusy.current && !isBusy) {
@@ -73,7 +87,7 @@ export function EditionProgress({ onFinished }: { onFinished: (updatedAt: string
       alive = false
       window.clearInterval(timer)
     }
-  }, [busy])
+  }, [busy, desk])
 
   const cancel = async () => {
     stoppingRef.current = true
@@ -96,18 +110,18 @@ export function EditionProgress({ onFinished }: { onFinished: (updatedAt: string
     ) : null
   }
 
-  const { phase, detail, startedAt } = status.progress
+  const { phase, detail, startedAt, desk: making } = status.progress
   const step = STEPS.indexOf(phase as (typeof STEPS)[number])
   return (
     <p className="progress" role="status">
-      <span className="progress__label">New edition</span>
+      <span className="progress__label">{making ? `New ${making} edition` : 'New edition'}</span>
       <span className="progress__steps" aria-hidden="true">
         {STEPS.map((name, i) => (
           <span key={name} data-state={i < step ? 'done' : i === step ? 'now' : 'next'} />
         ))}
       </span>
       <span className="progress__text">
-        {stopping ? 'Stopping…' : PHASES[phase as keyof typeof PHASES]}
+        {stopping ? 'Stopping…' : making && phase === 'collecting' ? 'Searching the platforms' : PHASES[phase as keyof typeof PHASES]}
         {!stopping && detail && <span className="progress__detail"> · {detail}</span>}
         <span className="progress__detail"> · {elapsed(startedAt, now)}</span>
       </span>

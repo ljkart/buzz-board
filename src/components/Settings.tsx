@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { when } from '../lib/when.ts'
 import { source } from '../data/edition'
+import { DesksEditor } from './DesksEditor'
 import { SectionsEditor } from './SectionsEditor'
+import { Sources } from './Sources'
 
 type Writer = 'basic' | 'local' | 'openrouter' | 'claude'
 
@@ -64,6 +67,8 @@ interface AccountState {
   collecting: boolean
   updatedAt: string | null
   lastError: string | null
+  /** Which of X's home tabs is read. */
+  tab?: 'for-you' | 'following'
 }
 
 /** The X account whose timeline becomes the edition: connect one, see which it is, or switch. */
@@ -79,6 +84,7 @@ function XAccount({
   const [failed, setFailed] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [open, setOpen] = useState(false)
 
   // The masthead shows the same account, so it hears about every change made here, and only then.
   const tellMasthead = useRef(onAccount)
@@ -98,6 +104,16 @@ function XAccount({
       .catch(() => undefined)
     // Only a change in what the masthead believes should ask again.
   }, [signedOutHint]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chooseTab = async (tab: 'for-you' | 'following') => {
+    setFailed(null)
+    try {
+      await api('/api/account/tab', asJson('PUT', { tab }))
+      setState((now) => (now ? { ...now, tab } : now))
+    } catch {
+      setFailed('The choice could not be saved.')
+    }
+  }
 
   const signOut = async () => {
     setLeaving(false)
@@ -151,41 +167,93 @@ function XAccount({
     }
   }
 
-  if (!state) return failed ? <p className="settings__message" data-kind="error">{failed}</p> : null
+  if (!state) {
+    return failed ? (
+      <li className="sources__row" data-state="failing">
+        <span className="sources__name">X timeline</span>
+        <span className="sources__state">Not working</span>
+        <span className="sources__note">{failed}</span>
+      </li>
+    ) : null
+  }
 
   const { account } = state
   const ready = startedAt !== null && !working && state.updatedAt !== null && state.updatedAt !== startedAt.updatedAt
   const gaveUp = startedAt !== null && !working && !ready
+  const rowState = !account ? 'off' : state.signedOut ? 'failing' : 'working'
 
   return (
-    <section className="settings__group settings__account" aria-labelledby="x-account">
-      <h3 className="settings__legend" id="x-account">
-        X account
-      </h3>
-
-      {account ? (
-        <p className="settings__account-name">
-          <span className="settings__account-state">{state.signedOut ? 'Signed out' : 'Connected'}</span>
-          {account.name} <span className="settings__account-handle">@{account.handle}</span>
+    <li className="sources__row" data-state={rowState}>
+      <span className="sources__name">
+        X timeline
+        <small>Your main edition</small>
+      </span>
+      <span className="sources__account">{account ? <strong>@{account.handle}</strong> : 'None'}</span>
+      <span className="sources__state">
+        {working ? 'Connecting' : !account ? 'Not connected' : state.signedOut ? 'Signed out' : 'Connected'}
+      </span>
+      <span className="sources__when">
+        {state.updatedAt ? when(state.updatedAt) : 'Never'}
+        {account && <small>{state.tab === 'following' ? 'Following' : 'For you'}, hourly</small>}
+      </span>
+      <span className="sources__actions">
+        {!working &&
+          (!account || state.signedOut ? (
+            <button type="button" className="text-button" onClick={() => void connect(false)}>
+              {account ? 'Sign in again' : 'Connect'}
+            </button>
+          ) : (
+            <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Close' : 'Manage'}
+            </button>
+          ))}
+      </span>
+      {(working || !account || state.signedOut) && (
+        <p className="sources__problem" role="status">
+          {state.connecting
+            ? 'A Chrome window is open on this computer. Sign in to X there. It closes by itself when you are in.'
+            : state.collecting
+              ? 'Reading your timeline. The first edition takes a minute or two.'
+              : account
+                ? `@${account.handle} is signed out, so the main edition is not updating.`
+                : 'Sign in to X in a Chrome window on this computer. Buzz Board never sees your password.'}
         </p>
-      ) : (
-        <p className="settings__account-name">No account connected</p>
       )}
 
-      <p className="settings__help" role="status">
-        {state.connecting
-          ? 'A Chrome window is open on this computer. Sign in to X there. It closes by itself when you are in.'
-          : state.collecting
-            ? 'Reading your timeline. The first edition takes a minute or two.'
-            : account && state.signedOut
-              ? 'Buzz Board is signed out of X, so no new posts are being collected. Sign in again to resume.'
-              : account
-                ? 'Buzz Board reads this account’s timeline every hour. To use a different X account, connect another one below.'
-                : 'Connecting opens a Chrome window on this computer, where you sign in to X yourself. Buzz Board never sees your password.'}
-      </p>
+      {open && account && !working && !confirming && !leaving && (
+        <div className="sources__panel">
+          <p className="settings__actions">
+            <span className="sources__tab" role="group" aria-label="Which X tab to read">
+              Read the tab:
+              {(['for-you', 'following'] as const).map((tab) => (
+                <button
+                  type="button"
+                  key={tab}
+                  className="text-button"
+                  aria-pressed={(state.tab ?? 'for-you') === tab}
+                  onClick={() => void chooseTab(tab)}
+                >
+                  {tab === 'for-you' ? 'For you' : 'Following'}
+                </button>
+              ))}
+            </span>
+          </p>
+          <p className="settings__actions">
+            <span className="sources__saved">Signed in as @{account.handle}.</span>
+            <button type="button" className="text-button" onClick={() => setConfirming(true)}>
+              Use another account
+            </button>
+            {!state.signedOut && (
+              <button type="button" className="text-button" onClick={() => setLeaving(true)}>
+                Sign out
+              </button>
+            )}
+          </p>
+        </div>
+      )}
 
       {confirming && account && (
-        <p className="settings__message">
+        <p className="settings__message sources__wide">
           Switching signs @{account.handle} out here. Once another account signs in, the posts and editions stored
           from @{account.handle} are removed from this computer.{' '}
           <button type="button" className="text-button" onClick={() => void connect(true)}>
@@ -197,7 +265,7 @@ function XAccount({
         </p>
       )}
       {leaving && account && (
-        <p className="settings__message">
+        <p className="settings__message sources__wide">
           Sign out of @{account.handle}? The editions already made stay on this computer. No new ones arrive until you
           sign in again.{' '}
           <button type="button" className="text-button" onClick={() => void signOut()}>
@@ -209,7 +277,7 @@ function XAccount({
         </p>
       )}
       {ready && (
-        <p className="settings__message" role="status">
+        <p className="settings__message sources__wide" role="status">
           Your edition is ready.{' '}
           <button type="button" className="text-button" onClick={() => window.location.reload()}>
             Open it
@@ -217,42 +285,18 @@ function XAccount({
         </p>
       )}
       {gaveUp && (
-        <p className="settings__message" data-kind="error" role="status">
+        <p className="settings__message sources__wide" data-kind="error" role="status">
           {account && !state.signedOut
             ? `No new edition yet. ${state.lastError ?? 'There may not be enough new posts.'}`
             : 'The window was closed before anyone signed in.'}
         </p>
       )}
       {failed && (
-        <p className="settings__message" data-kind="error" role="status">
+        <p className="settings__message sources__wide" data-kind="error" role="status">
           {failed}
         </p>
       )}
-
-      {!working && !confirming && !leaving && (
-        <p className="settings__actions">
-          {(!account || state.signedOut) && (
-            <button type="button" className="button" onClick={() => void connect(false)}>
-              {account ? 'Sign in again' : 'Connect X account'}
-            </button>
-          )}
-          {account && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setConfirming(true)}
-            >
-              Connect another account
-            </button>
-          )}
-          {account && !state.signedOut && (
-            <button type="button" className="text-button" onClick={() => setLeaving(true)}>
-              Sign out
-            </button>
-          )}
-        </p>
-      )}
-    </section>
+    </li>
   )
 }
 
@@ -277,6 +321,8 @@ export function Settings({
   const [anthropicKey, setAnthropicKey] = useState('')
   const [keyCheck, setKeyCheck] = useState<{ ok: boolean; note: string } | null>(null)
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  // The writer is chosen once and rarely changed, so its choices stay folded away until asked for.
+  const [changing, setChanging] = useState(false)
   const offline = source === 'demo'
 
   useEffect(() => {
@@ -463,34 +509,40 @@ export function Settings({
         </div>
       ) : (
         <>
-          <XAccount onAccount={onAccount} signedOutHint={signedOutHint} />
+          <Sources timeline={<XAccount onAccount={onAccount} signedOutHint={signedOutHint} />} />
+          <DesksEditor hasModel={saved !== null && saved.writer !== 'basic'} />
           <SectionsEditor hasModel={saved !== null && saved.writer !== 'basic'} />
           <div className="settings__form">
             <fieldset className="settings__group">
-              <legend className="settings__legend">Who writes the stories</legend>
+              <legend className="settings__title">Writer</legend>
+              <p className="settings__help">What turns the posts into headlines and summaries.</p>
               {saved && (
                 <p className="settings__inuse">
-                  <span className="settings__account-state">In use</span>
-                  {inUseName}
+                  {inUseName}{' '}
+                  <button type="button" className="text-button" aria-expanded={changing} onClick={() => setChanging(!changing)}>
+                    {changing ? 'Done' : 'Change'}
+                  </button>
                 </p>
               )}
-              {WRITERS.map((option) => (
-                <label className="settings__choice" key={option.id}>
-                  <input
-                    type="radio"
-                    name="writer"
-                    checked={writer === option.id}
-                    onChange={() => chooseWriter(option.id)}
-                  />
-                  <span>
-                    <span className="settings__choice-name">{option.name}</span>
-                    <span className="settings__choice-text">{option.text}</span>
-                  </span>
-                </label>
-              ))}
+              {changing &&
+                WRITERS.map((option) => (
+                  <label className="settings__choice" key={option.id}>
+                    <input
+                      type="radio"
+                      name="writer"
+                      checked={writer === option.id}
+                      onChange={() => chooseWriter(option.id)}
+                    />
+                    <span>
+                      <span className="settings__choice-name">{option.name}</span>
+                      <span className="settings__choice-text">{option.text}</span>
+                    </span>
+                  </label>
+                ))}
             </fieldset>
 
-            {writer === 'openrouter' &&
+            {changing &&
+              writer === 'openrouter' &&
               keyField(
                 'openrouterKey',
                 'Step 1 · OpenRouter key',
@@ -499,7 +551,8 @@ export function Settings({
                 'sk-or-…',
                 'Paste your own key. It is stored only on this computer and sent only to OpenRouter.',
               )}
-            {writer === 'claude' &&
+            {changing &&
+              writer === 'claude' &&
               keyField(
                 'anthropicKey',
                 'Anthropic key (optional)',
@@ -509,7 +562,7 @@ export function Settings({
                 'Without a key here, the server uses the sign-in from “ant auth login” on this computer.',
               )}
 
-            {writer !== 'basic' && (
+            {changing && writer !== 'basic' && (
               <div className="settings__group">
                 <p className="settings__legend" id="model-label">
                   {writer === 'openrouter' ? 'Step 2 · Model' : 'Model'}
@@ -594,8 +647,8 @@ export function Settings({
             )}
 
             <p className="settings__actions">
-              <button type="button" className="button" onClick={() => void writeNow()}>
-                Write an edition now
+              <button type="button" className="text-button" onClick={() => void writeNow()}>
+                Write a timeline edition now
               </button>
             </p>
           </div>

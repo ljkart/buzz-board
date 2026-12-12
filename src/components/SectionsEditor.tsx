@@ -129,8 +129,8 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
 
   return (
     <section className="settings__group settings__sections" aria-labelledby="sections-title">
-      <h3 className="settings__legend" id="sections-title">
-        Sections
+      <h3 className="settings__title" id="sections-title">
+        Timeline sections
       </h3>
       <p className="settings__help">
         Name a section and say in plain words what belongs there. Only sections that are on appear in your edition, in
@@ -224,7 +224,7 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
         </button>
       </p>
       {!hasModel && (
-        <p className="settings__help">Suggestions need a model. Choose one under “Who writes the stories”.</p>
+        <p className="settings__help">Suggestions need a model. Choose one under Writer.</p>
       )}
 
       {suggested && (

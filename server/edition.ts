@@ -1,12 +1,14 @@
-import type { Edition, SourcePost, Story } from '../src/data/types.ts'
-import { SECTION_SHORT } from '../src/data/types.ts'
+import type { Edition, SourcePost, Story, Video } from '../src/data/types.ts'
+import { SECTION_SHORT, TIMELINE_STORIES } from '../src/data/types.ts'
 import { fetchArticle, isArticleLink, siteOf } from './articles.ts'
-import { INTERVAL_MINUTES, MAX_ARTICLES, WINDOW_HOURS, localIso, readerSettings, writerSettings } from './config.ts'
+import { INTERVAL_MINUTES, MAX_ARTICLES, WINDOW_HOURS, localIso, writerSettings } from './config.ts'
 import type { Post } from './db.ts'
-import { getArticle, getThread, latestEdition, postsSince, saveArticle, setMeta } from './db.ts'
+import { getArticle, getThread, latestEdition, postsSeenSince, postsSince, saveArticle, setMeta } from './db.ts'
 import { cancelled, checkCancelled, setPhase } from './progress.ts'
-import type { Draft } from './write.ts'
-import { writeBasic, writeWithClaude, writeWithLocal, writeWithOpenRouter } from './write.ts'
+import { pulseLevel } from './pulse.ts'
+import type { VideoInfo } from './research.ts'
+import type { Brief, Draft } from './write.ts'
+import { timelineBrief, writeBasic, writeWithClaude, writeWithLocal, writeWithOpenRouter } from './write.ts'
 
 /** A name short enough for the phone's section bar. */
 const shortName = (id: string, name: string) =>
@@ -18,13 +20,50 @@ function mostShared(links: string[]): string | null {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
-/** Builds the next edition from the stored posts. Returns null when there is nothing to make one from. */
-export async function buildEdition(now = new Date()): Promise<Edition | null> {
+/** A desk's material: what was found on the platforms, the desk's previous edition, and the editor's brief for it. */
+export interface Given {
+  desk: { id: string; name: string; days: number }
+  /** The most stories to show; the rest are listed by headline. */
+  limit: number
+  /** When the desk's next edition is due. */
+  nextAt: Date
+  brief: Brief
+  posts: Post[]
+  videos: Record<string, VideoInfo>
+  previous: Edition | null
+}
+
+/**
+ * Builds the next edition from the stored posts, or from the material given.
+ * Returns null when there is nothing to make one from.
+ */
+export async function buildEdition(now = new Date(), given?: Given, whole = false): Promise<Edition | null> {
   const since = new Date(now.getTime() - WINDOW_HOURS * 3_600_000).toISOString()
-  const posts = postsSince(since, 400)
-  if (posts.length === 0) return null
+  const previous = given ? given.previous : latestEdition()
+  const lastDay = given ? [] : postsSince(since, 600)
+  // The timeline is written a little at a time: each edition writes only the posts that arrived since the
+  // last one and puts those stories first; the earlier stories of the day follow as they were.
+  // After a failed or missing edition the whole day is written again.
+  const carry =
+    !whole &&
+    !given &&
+    previous !== null &&
+    !previous.unwritten &&
+    previous.summariser !== 'basic' &&
+    now.getTime() - new Date(previous.updatedAt).getTime() < WINDOW_HOURS * 3_600_000
+  const posts = given?.posts ?? (carry ? postsSeenSince(new Date(previous!.updatedAt).toISOString(), 600) : lastDay)
+  if (posts.length === 0) {
+    // Nothing new arrived: the edition stays as it is, only its times move on.
+    if (!carry || !previous) return null
+    return {
+      ...previous,
+      updatedAt: localIso(now),
+      nextRefreshAt: localIso(new Date(now.getTime() + INTERVAL_MINUTES * 60_000)),
+      defaultLastReadAt: previous.updatedAt,
+    }
+  }
   const byId = new Map(posts.map((post) => [post.id, post]))
-  const previous = latestEdition()
+  const brief = given?.brief ?? timelineBrief()
   const previousStories = new Map(
     previous
       ? [previous.lead, ...previous.secondaries, ...previous.sections.flatMap((s) => s.stories)].map((s) => [s.id, s])
@@ -49,31 +88,44 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
       fetched++
     }
   }
-  setMeta('writerError', '')
+  // A desk's run says nothing about the timeline's writer, so it leaves that note alone.
+  const noteKey = given ? `desk:${given.desk.id}:writerError` : 'writerError'
+  setMeta(noteKey, '')
+  let fellBack: string | null = null
   let drafts: Draft[] = []
   let summariser: Edition['summariser'] = 'basic'
   if (settings.writer !== 'basic') {
     checkCancelled()
     setPhase('writing', settings.model)
-    try {
-      drafts =
-        settings.writer === 'claude'
-          ? await writeWithClaude(posts, previous, settings.model, settings.anthropicKey)
-          : settings.writer === 'openrouter'
-            ? await writeWithOpenRouter(posts, previous, settings.model, settings.openrouterKey)
-            : await writeWithLocal(posts, previous, settings.model, settings.ollamaUrl)
-      summariser = settings.writer
-    } catch (error) {
-      // A cancelled run publishes nothing; it does not fall back to basic grouping.
-      checkCancelled()
-      const message = error instanceof Error ? error.message : String(error)
-      console.error(`Writing with ${settings.model} failed, using basic grouping: ${message}`)
-      setMeta('writerError', `${settings.model}: ${message}`.slice(0, 300))
+    const write = () =>
+      settings.writer === 'claude'
+        ? writeWithClaude(posts, previous, settings.model, settings.anthropicKey, brief)
+        : settings.writer === 'openrouter'
+          ? writeWithOpenRouter(posts, previous, settings.model, settings.openrouterKey, brief)
+          : writeWithLocal(posts, previous, settings.model, settings.ollamaUrl, brief)
+    // Models fail now and then for no lasting reason, so one failure gets a second try before giving up.
+    for (const attempt of [1, 2]) {
+      try {
+        drafts = await write()
+        if (drafts.length === 0) throw new Error('The model returned no stories.')
+        summariser = settings.writer
+        fellBack = null
+        break
+      } catch (error) {
+        // A cancelled run publishes nothing; it does not fall back to basic grouping.
+        checkCancelled()
+        const message = error instanceof Error ? error.message : String(error)
+        console.error(`Writing with ${settings.model} failed (try ${attempt} of 2): ${message}`)
+        fellBack = `${settings.model}: ${message}`.slice(0, 300)
+        // A missing key or model will not fix itself on a second try.
+        if (/No .* (key|model)|rejected the key|no credit/i.test(message)) break
+      }
     }
+    if (fellBack) setMeta(noteKey, fellBack)
   }
   // A model that fails, or returns nothing usable, never costs you the edition.
   if (drafts.length === 0) {
-    drafts = writeBasic(posts)
+    drafts = writeBasic(posts, brief)
     summariser = 'basic'
   }
   if (drafts.length === 0) return null
@@ -95,6 +147,10 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
   checkCancelled()
   const clock = (iso: string) => localIso(new Date(iso)).slice(11, 16)
   const today = localIso(now).slice(0, 10)
+  // A week of material is dated by day; a day of posts by the clock.
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const when = (iso: string) =>
+    given ? day(iso) : localIso(new Date(iso)).slice(0, 10) === today ? clock(iso) : 'Yesterday'
 
   const stories: Story[] = drafts.map((draft) => {
     const own = draft.postIds
@@ -112,29 +168,40 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
     const sourcePosts: SourcePost[] = own.slice(-30).map((post) => ({
       name: post.name,
       handle: post.handle,
-      time: localIso(new Date(post.createdAt)).slice(0, 10) === today ? clock(post.createdAt) : 'Yesterday',
+      time: when(post.createdAt),
       text: post.text,
       url: post.url,
       images: post.images.length > 0 ? post.images : undefined,
     }))
 
     // An update needs something new: a post that arrived after the previous edition.
-    const hasNews = previous !== null && localIso(new Date(newest.createdAt)) > previous.updatedAt
+    // A desk is only ever given items it has not shown before, so anything it has is news.
+    const hasNews = previous !== null && (given !== undefined || carry || localIso(new Date(newest.createdAt)) > previous.updatedAt)
     const update = before && draft.update && hasNews ? draft.update : undefined
     const timeline = before
       ? [
           ...(before.timeline ?? [{ when: 'Earlier', text: before.summary }]),
-          ...(update ? [{ when: `Today, ${clock(newest.createdAt)}`, text: update }] : []),
+          ...(update ? [{ when: given ? day(newest.createdAt) : `Today, ${clock(newest.createdAt)}`, text: update }] : []),
         ].slice(-8)
       : undefined
 
+    // A timeline story that continues keeps the posts it already had; the new ones join them.
+    const kept = carry && before ? before.posts.filter((post) => !sourcePosts.some((mine) => mine.url === post.url)) : []
+    const allVoices = [...new Set([...voices, ...(carry && before ? before.voices : [])])]
     const image = own.find((post) => post.images.length > 0)
+    // For a desk, each post's handle is the place it was found.
+    const counts = new Map<string, number>()
+    if (given) for (const post of own) counts.set(post.handle, (counts.get(post.handle) ?? 0) + 1)
+    const places = [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
     return {
+      pulse: given ? pulseLevel(places.length, own.length) : undefined,
+      places: given ? places : undefined,
       id: draft.id,
       section: draft.section,
       headline: draft.headline,
       summary: draft.summary,
       detail: draft.detail,
+      points: draft.points?.length ? draft.points : undefined,
       why: draft.why,
       topic: draft.topic ?? before?.topic,
       timeline,
@@ -152,33 +219,105 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
       thread:
         threadPost && threadParts ? { name: threadPost.name, handle: threadPost.handle, parts: threadParts } : undefined,
       debate: draft.debate ?? undefined,
-      voices: voices.slice(0, 3),
-      voiceCount: voices.length,
-      postCount: own.length,
+      voices: allVoices.slice(0, 3),
+      voiceCount: Math.max(allVoices.length, carry && before ? before.voiceCount : 0),
+      postCount: own.length + (carry && before ? before.postCount : 0),
       updatedAt: localIso(new Date(newest.createdAt)),
-      posts: sourcePosts,
+      writtenAt: localIso(now),
+      posts: [...kept, ...sourcePosts].slice(-30),
       image: image
         ? { credit: `Posted by ${image.name}`, src: image.images[0] }
         : article?.image
           ? { credit: article.publisher, src: article.image }
-          : undefined,
+          : carry
+            ? before?.image
+            : undefined,
     }
   })
 
+  // A desk's front page is ordered by how widely a story is discussed; the editor's order settles ties.
+  if (given) stories.sort((a, b) => (b.pulse ?? 0) - (a.pulse ?? 0) || b.postCount - a.postCount)
+  if (carry && previous) {
+    const fresh = new Set(stories.map((story) => story.id))
+    const cutoff = localIso(new Date(now.getTime() - WINDOW_HOURS * 3_600_000))
+    const earlier = [...previousStories.values()]
+      .filter((story) => !fresh.has(story.id) && (story.writtenAt ?? story.updatedAt) > cutoff)
+      .map((story) => ({ ...story, update: undefined }))
+    stories.push(...earlier)
+    stories.splice(TIMELINE_STORIES)
+  }
+  // A desk shows its biggest stories and no more. The others are named at the end, so nothing is hidden.
+  const cut = given ? stories.splice(given.limit) : []
+  const more = cut.map((story) => ({ headline: story.headline, summary: story.summary, url: story.posts.at(-1)?.url }))
+  const kept = new Set(stories.map((story) => story.id))
+  // Yesterday's biggest stories that did not continue today: a last chance to save them before they go.
+  const earlier = given?.previous
+    ? [given.previous.lead, ...given.previous.secondaries, ...given.previous.sections.flatMap((s) => s.stories)]
+        .filter((story) => !kept.has(story.id))
+        .sort((a, b) => (b.pulse ?? 0) - (a.pulse ?? 0) || b.postCount - a.postCount)
+        .slice(0, 3)
+    : []
+
+  const videos: Video[] = []
+  if (given) {
+    const seen = new Set<string>()
+    for (const draft of drafts) {
+      for (const id of draft.postIds) {
+        const video = given.videos[id]
+        const post = byId.get(id)
+        if (!video || !post || seen.has(video.videoId)) continue
+        seen.add(video.videoId)
+        videos.push({
+          id: video.videoId,
+          title: video.title || post.text.split('\n')[0],
+          channel: video.channel,
+          url: post.url,
+          views: video.views,
+          storyId: kept.has(draft.id) ? draft.id : undefined,
+          excerpt: video.excerpt,
+        })
+      }
+    }
+    videos.sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
+    // The writer only files a few videos under stories. The rest of this period's videos follow, the ones
+    // with a transcript first, so Watch is a real shelf and not three leftovers.
+    const since = now.getTime() - given.desk.days * 86_400_000
+    const extras: Video[] = []
+    for (const post of given.posts) {
+      const video = given.videos[post.id]
+      if (!video || seen.has(video.videoId) || new Date(post.createdAt).getTime() < since) continue
+      seen.add(video.videoId)
+      extras.push({
+        id: video.videoId,
+        title: video.title || post.text.split('\n')[0],
+        channel: video.channel,
+        url: post.url,
+        views: video.views,
+        excerpt: video.excerpt,
+      })
+    }
+    extras.sort((a, b) => Number(Boolean(b.excerpt)) - Number(Boolean(a.excerpt)) || (b.views ?? 0) - (a.views ?? 0))
+    videos.push(...extras)
+  }
+
+  const sectionSettings = brief.sections.filter((section) => section.on)
   const [lead, ...rest] = stories
   const secondaries = rest.length >= 5 ? rest.slice(0, 4) : []
   const briefs = rest.slice(secondaries.length)
 
   return {
+    desk: given?.desk,
+    videos: given ? videos.slice(0, 6) : undefined,
+    more: more.length > 0 ? more : undefined,
+    earlier: earlier.length > 0 ? earlier : undefined,
     updatedAt: localIso(now),
-    nextRefreshAt: localIso(new Date(now.getTime() + INTERVAL_MINUTES * 60_000)),
+    nextRefreshAt: localIso(given ? given.nextAt : new Date(now.getTime() + INTERVAL_MINUTES * 60_000)),
     defaultLastReadAt: previous?.updatedAt ?? localIso(new Date(now.getTime() - 2 * 3_600_000)),
-    postCount: posts.length,
-    peopleCount: new Set(posts.map((post) => post.handle)).size,
+    postCount: (carry ? lastDay : posts).length,
+    peopleCount: new Set((carry ? lastDay : posts).map((post) => post.handle)).size,
     lead,
     secondaries,
-    sections: readerSettings()
-      .sections.filter((section) => section.on)
+    sections: sectionSettings
       .map(({ id, name }) => ({
         id,
         name,
@@ -188,6 +327,7 @@ export async function buildEdition(now = new Date()): Promise<Edition | null> {
       // A section with nothing below the top stories is still listed, so its name is known.
       .filter((section) => section.stories.length > 0 || [lead, ...secondaries].some((s) => s.section === section.id)),
     summariser,
+    unwritten: fellBack ?? undefined,
     model: summariser === 'basic' ? undefined : settings.model,
   }
 }
