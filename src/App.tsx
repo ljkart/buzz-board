@@ -1,14 +1,13 @@
-import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Sun, Zap } from 'lucide-react'
+import { Bell, Bookmark, CheckCheck, Eye, EyeOff, Moon, Newspaper, Settings2, Sun, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccountMenu } from './components/AccountMenu'
-import type { AccountStatus, XAccount } from './components/AccountMenu'
 import { EditionProgress } from './components/EditionProgress'
 import { QuickRead } from './components/QuickRead'
 import { Settings } from './components/Settings'
 import type { QuickPosition } from './components/QuickRead'
 import { Story } from './components/Story'
-import { allStories, edition, isNextEdition, signedOut, source } from './data/edition'
-import type { Story as StoryData } from './data/edition'
+import { Watch } from './components/Watch'
+import { allStories, deskId, desks, edition, isNextEdition, signedOut, source } from './data/edition'
+import type { Story as StoryData, Video } from './data/edition'
 import { pickForBudget, totalMinutes } from './lib/budget'
 import { store } from './lib/storage'
 import { mayLeave } from './lib/unsaved'
@@ -18,10 +17,18 @@ const LAST_READ_KEY = 'buzzboard:lastRead'
 const SAVED_KEY = 'buzzboard:saved'
 const SAVED_COPIES_KEY = 'buzzboard:savedStories'
 const READ_KEY = 'buzzboard:read'
+// Videos stay on a desk's shelf across editions, so their marks are kept across editions too.
+const WATCHED_KEY = 'buzzboard:watched'
+const SAVED_VIDEOS_KEY = 'buzzboard:savedVideos'
 const BUDGET_KEY = 'buzzboard:budget'
 const FOLLOWING_KEY = 'buzzboard:following'
 const THEME_KEY = 'buzzboard:theme'
 const LOADED_AT = new Date().toISOString()
+/** A desk's edition is on screen, not the X timeline's. */
+const ON_DESK = deskId !== null
+const DESK = desks.find((desk) => desk.id === deskId) ?? null
+const DESK_NAME = DESK?.name ?? edition.desk?.name ?? 'This desk'
+const STATUS_URL = deskId !== null ? `/api/status?desk=${encodeURIComponent(deskId)}` : '/api/status'
 
 type Theme = 'light' | 'dark'
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
@@ -108,6 +115,25 @@ function loadRead(): string[] {
   }
 }
 
+function loadWatched(): string[] {
+  try {
+    const parsed = JSON.parse(store.get(WATCHED_KEY) ?? '[]') as unknown
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Saved videos are kept whole, so they can still be played after their edition has gone. */
+function loadSavedVideos(): Video[] {
+  try {
+    const parsed = JSON.parse(store.get(SAVED_VIDEOS_KEY) ?? '[]') as unknown
+    return Array.isArray(parsed) ? (parsed as Video[]).filter((video) => typeof video?.id === 'string' && typeof video.title === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 function storeRead(ids: string[]) {
   store.set(READ_KEY, JSON.stringify({ edition: edition.updatedAt, ids }))
 }
@@ -141,12 +167,44 @@ function loadBudget(): number | null {
   return BUDGET_CHOICES.includes(stored) ? stored : null
 }
 
+/** Roughly how tall a brief story is, in lines of text: enough to balance columns, not to measure them. */
+function heightOf(story: StoryData): number {
+  const beside = story.image?.src ? 30 : 40
+  return 3 + Math.ceil(story.headline.length / 26) * 1.4 + Math.max(Math.ceil(story.summary.length / beside), story.image?.src ? 4 : 0)
+}
+
+/** Deals stories into columns, each to the shortest so far: the order still reads across, and columns end level. */
+function pack(stories: StoryData[], count: number): StoryData[][] {
+  const columns = Array.from({ length: count }, () => ({ height: 0, stories: [] as StoryData[] }))
+  for (const story of stories) {
+    const shortest = columns.reduce((best, column) => (column.height < best.height ? column : best))
+    shortest.stories.push(story)
+    shortest.height += heightOf(story)
+  }
+  return columns.map((column) => column.stories)
+}
+
+/** How many columns a full-width section has at this window size. */
+function useColumns(): number {
+  const read = () => (window.matchMedia('(min-width: 64rem)').matches ? 3 : window.matchMedia('(min-width: 44rem)').matches ? 2 : 1)
+  const [columns, setColumns] = useState(read)
+  useEffect(() => {
+    const update = () => setColumns(read())
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  return columns
+}
+
 type View = 'edition' | 'following' | 'saved' | 'settings'
 
 export default function App() {
   const [lastRead, setLastRead] = useState(loadLastRead)
   const [read, setRead] = useState(loadRead)
-  const [undoTo, setUndoTo] = useState<{ lastRead: string; read: string[] } | null>(null)
+  const [watched, setWatched] = useState(loadWatched)
+  const columns = useColumns()
+  const [savedVideos, setSavedVideos] = useState(loadSavedVideos)
+  const [undoTo, setUndoTo] = useState<{ lastRead: string; read: string[]; watched: string[] } | null>(null)
   // Read stories leave the edition unless the reader asks to see them.
   const [showRead, setShowRead] = useState(false)
   // The stories the reader steps through, fixed when it opens so the list does not shrink while reading.
@@ -157,14 +215,12 @@ export default function App() {
   // A new user has a running server but no X account yet.
   const [needsAccount, setNeedsAccount] = useState(false)
   // Whose timeline this is, for the masthead.
-  const [account, setAccount] = useState<XAccount | null>(null)
   const [accountSignedOut, setAccountSignedOut] = useState(signedOut)
   const loadAccount = useCallback(() => {
     if (source === 'demo') return
     fetch('/api/account')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('The server did not answer.'))))
-      .then((body: { account?: XAccount | null; signedOut?: boolean; connecting?: boolean }) => {
-        setAccount(body.account ?? null)
+      .then((body: { account?: unknown; signedOut?: boolean; connecting?: boolean }) => {
         setAccountSignedOut(body.signedOut === true)
         setNeedsAccount(source === 'empty' && !body.account && !body.connecting)
       })
@@ -200,10 +256,12 @@ export default function App() {
   const followedQuiet = followed.filter((story) => !updates.includes(story))
   // Followed stories that are not part of this edition.
   const followedAway = Object.entries(following).filter(([id]) => !everyStory.some((story) => story.id === id))
+  // A desk edition holds only what it has not shown before, so its stories are as new as the edition itself.
+  const freshAt = (story: StoryData) => (edition.desk ? edition.updatedAt : (story.writtenAt ?? story.updatedAt))
   const picked =
     activeBudget === null
       ? null
-      : pickForBudget(edition, activeBudget, (story) => story.updatedAt > lastRead, updates)
+      : pickForBudget(edition, activeBudget, (story) => freshAt(story) > lastRead, updates)
   const inBudget = (story: StoryData) => picked === null || picked.has(story.id)
 
   // Everything below works on the stories that fit the time budget.
@@ -215,9 +273,11 @@ export default function App() {
     .map((section) => ({ ...section, stories: section.stories.filter(inBudget) }))
     .filter((section) => section.stories.length > 0)
   // "New" means it arrived since your last visit and you have not opened it yet.
-  const isNew = (story: StoryData) => story.updatedAt > lastRead && !read.includes(story.id)
+  const isNew = (story: StoryData) => freshAt(story) > lastRead && !read.includes(story.id)
   const newCount = stories.filter(isNew).length
-  const readCount = stories.filter((s) => read.includes(s.id)).length
+  const videos = edition.videos ?? []
+  const readCount =
+    stories.filter((s) => read.includes(s.id)).length + videos.filter((video) => watched.includes(video.id)).length
   // Most recently saved first
   const findStory = (id: string) => everyStory.find((s) => s.id === id) ?? savedCopies[id]
   const savedStories = saved.flatMap((id) => findStory(id) ?? [])
@@ -274,7 +334,7 @@ export default function App() {
       store.set(SAVED_KEY, JSON.stringify(next))
       setSaved(next)
       const copies = { ...savedCopies }
-      const story = everyStory.find((s) => s.id === id) ?? savedCopies[id]
+      const story = everyStory.find((s) => s.id === id) ?? edition.earlier?.find((s) => s.id === id) ?? savedCopies[id]
       if (saving && story) copies[id] = story
       // While a story is open in the reader its copy stays, so unsaving it there neither closes it
       // nor makes it impossible to save again. Unneeded copies are cleared on the next visit.
@@ -383,9 +443,33 @@ export default function App() {
     else store.set(BUDGET_KEY, String(minutes))
   }
 
+  const keepWatched = (next: string[]) => {
+    setWatched(next)
+    store.set(WATCHED_KEY, JSON.stringify(next.slice(-300)))
+  }
+  const toggleSavedVideo = (video: Video) => {
+    const next = savedVideos.some((other) => other.id === video.id)
+      ? savedVideos.filter((other) => other.id !== video.id)
+      : [video, ...savedVideos]
+    setSavedVideos(next)
+    store.set(SAVED_VIDEOS_KEY, JSON.stringify(next))
+  }
+  const savedVideoIds = savedVideos.map((video) => video.id)
+  const toggleWatched = (id: string) =>
+    keepWatched(watched.includes(id) ? watched.filter((other) => other !== id) : [...watched, id])
+
+  /** From a story card: read without opening it, or unread again. */
+  const toggleRead = (id: string) => {
+    if (!read.includes(id)) return markStoryRead(id)
+    const next = read.filter((other) => other !== id)
+    setRead(next)
+    storeRead(next)
+  }
+
   const markRead = () => {
     const all = everyStory.map((s) => s.id)
-    setUndoTo({ lastRead, read })
+    setUndoTo({ lastRead, read, watched })
+    keepWatched([...new Set([...watched, ...videos.map((video) => video.id)])])
     setLastRead(edition.updatedAt)
     setRead(all)
     store.set(LAST_READ_KEY, edition.updatedAt)
@@ -404,23 +488,38 @@ export default function App() {
     if (source === 'demo') return
     const check = async () => {
       try {
-        const response = await fetch('/api/status')
+        const response = await fetch(STATUS_URL)
         const status = (await response.json()) as { updatedAt: string | null }
         if (!status.updatedAt) return
         if (source === 'empty') window.location.reload()
-        else if (status.updatedAt > edition.updatedAt) setNewerEdition(true)
+        else if (status.updatedAt > edition.updatedAt) {
+          // The new edition comes in by itself when that cannot interrupt reading: the page is in the
+          // background, or still at the top with no story open. Otherwise it is offered.
+          const reading = document.querySelector('.quick, dialog[open], [class^="settings"], [class^="saved"]') !== null || window.scrollY > 200
+          if (document.hidden || !reading) window.location.reload()
+          else setNewerEdition(true)
+        }
       } catch {
         // The server is not reachable right now; try again next time.
       }
     }
     const timer = window.setInterval(check, 60_000)
-    return () => window.clearInterval(timer)
+    // Coming back to the tab checks at once, so a stale page never waits a minute.
+    const onShow = () => {
+      if (!document.hidden) void check()
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onShow)
+    }
   }, [])
 
   const undoMarkRead = () => {
     if (!undoTo) return
     setLastRead(undoTo.lastRead)
     setRead(undoTo.read)
+    keepWatched(undoTo.watched)
     store.set(LAST_READ_KEY, undoTo.lastRead)
     storeRead(undoTo.read)
     setUndoTo(null)
@@ -437,6 +536,7 @@ export default function App() {
     editionTime: edition.updatedAt,
     onOpen: openStory,
     onSave: toggleSaved,
+    onRead: toggleRead,
   })
 
   const readToggle =
@@ -458,8 +558,16 @@ export default function App() {
 
   const isEmpty = demo === 'empty' || source === 'empty'
   const isSignedOut = demo === 'signed-out' || accountSignedOut
-  const accountStatus: AccountStatus =
-    source === 'demo' ? 'demo' : !account ? 'none' : isSignedOut ? 'signed-out' : 'connected'
+  const [searching, setSearching] = useState(false)
+  const searchDeskNow = () => {
+    if (deskId === null) return
+    setSearching(true)
+    void fetch(`/api/desks/${encodeURIComponent(deskId)}/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).catch(() => undefined)
+  }
 
   const viewTabs = (className: string) => (
     <nav className={className} aria-label="Views">
@@ -484,7 +592,7 @@ export default function App() {
       <button type="button" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => show('saved')}>
         <Bookmark size={18} strokeWidth={2} aria-hidden="true" />
         <span>
-          Saved <span className="jump__count">{saved.length}</span>
+          Saved <span className="jump__count">{saved.length + savedVideos.length}</span>
         </span>
       </button>
     </nav>
@@ -508,15 +616,19 @@ export default function App() {
           <span>
             {isEmpty
               ? 'First edition in progress'
-              : `${source === 'demo' ? 'Demo edition · ' : ''}Updated ${clock(edition.updatedAt)}`}
+              : `${source === 'demo' ? 'Demo edition · ' : ON_DESK ? `${DESK_NAME} desk · ` : ''}Updated ${clock(edition.updatedAt)}`}
           </span>
           <div className="masthead__tools">
-            <AccountMenu
-              account={account}
-              status={accountStatus}
-              onSettings={() => show('settings')}
-              onSignedOut={() => setAccountSignedOut(true)}
-            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Settings"
+              title="Settings"
+              aria-current={view === 'settings' ? 'page' : undefined}
+              onClick={() => show(view === 'settings' ? 'edition' : 'settings')}
+            >
+              <Settings2 size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className="icon-button"
@@ -599,8 +711,22 @@ export default function App() {
         )}
       </header>
 
+      {source !== 'demo' && desks.length > 0 && (
+        <nav className="desks" aria-label="Desks">
+          <a href="./" aria-current={ON_DESK ? undefined : 'page'}>
+            My timeline
+          </a>
+          {desks.map((desk) => (
+            <a href={`?desk=${encodeURIComponent(desk.id)}`} key={desk.id} aria-current={desk.id === deskId ? 'page' : undefined}>
+              {desk.name}
+            </a>
+          ))}
+        </nav>
+      )}
+
       {source !== 'demo' && (
         <EditionProgress
+          desk={deskId}
           onFinished={(updatedAt) => {
             if (!updatedAt) return
             if (source === 'empty') window.location.reload()
@@ -609,11 +735,29 @@ export default function App() {
         />
       )}
 
-      {isSignedOut && (
-        <p className="notice" role="alert">
-          <strong>This edition is not updating.</strong> Buzz Board is signed out of X, so no new posts are being collected.
+      {isSignedOut && !ON_DESK && view === 'edition' && (
+        <p className="notice">
+          Your X timeline is signed out, so this edition is not updating.
           <button type="button" className="text-button" onClick={() => show('settings')}>
-            Sign in again in Settings
+            Sources
+          </button>
+        </p>
+      )}
+
+      {edition.unwritten && view === 'edition' && source !== 'demo' && (
+        <p className="notice">
+          This edition is not summarised. The model failed, so each story shows its posts’ own words.
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              if (ON_DESK) return searchDeskNow()
+              void fetch('/api/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(
+                () => undefined,
+              )
+            }}
+          >
+            Write it again
           </button>
         </p>
       )}
@@ -622,14 +766,24 @@ export default function App() {
         <Settings
           onBack={() => show('edition')}
           signedOutHint={accountSignedOut}
-          onAccount={(next, isOut) => {
-            setAccount(next)
-            setAccountSignedOut(isOut)
-          }}
+          onAccount={(_account, isOut) => setAccountSignedOut(isOut)}
         />
       ) : isEmpty ? (
         <main className="empty">
-          {needsAccount ? (
+          {ON_DESK ? (
+            <>
+              <h2 className="empty__title">The first {DESK_NAME} edition is being put together.</h2>
+              <p className="empty__text">
+                {DESK?.error ??
+                  'Buzz Board searches Reddit, X, YouTube, Hacker News and news sites for this desk, then writes the stories. It takes a few minutes, and the edition appears here by itself.'}
+              </p>
+              <p>
+                <button type="button" className="button" disabled={searching} onClick={searchDeskNow}>
+                  {searching ? 'Searching…' : 'Search now'}
+                </button>
+              </p>
+            </>
+          ) : needsAccount ? (
             <>
               <h2 className="empty__title">Connect your X account to get your first edition.</h2>
               <p className="empty__text">
@@ -742,14 +896,15 @@ export default function App() {
               <h2>Saved for later</h2>
               <p>
                 {savedStories.length} {savedStories.length === 1 ? 'story' : 'stories'}
+                {savedVideos.length > 0 && ` · ${savedVideos.length} ${savedVideos.length === 1 ? 'video' : 'videos'}`}
               </p>
             </header>
-            {savedStories.length === 0 ? (
+            {savedStories.length === 0 && savedVideos.length === 0 ? (
               <div className="saved__empty">
                 <p className="saved__empty-title">Nothing saved yet.</p>
                 <p className="saved__empty-text">
-                  Tap the bookmark on any story to keep it here after today’s edition has gone. Saved stories stay
-                  until you remove them.
+                  Tap the bookmark on any story or video to keep it here after today’s edition has gone. Saved
+                  items stay until you remove them.
                 </p>
                 <button type="button" className="button" onClick={() => show('edition')}>
                   Back to the edition
@@ -767,6 +922,19 @@ export default function App() {
                   />
                 ))}
               </div>
+            )}
+            {savedVideos.length > 0 && (
+              <Watch
+                title="Saved videos"
+                videos={savedVideos}
+                stories={everyStory}
+                onOpen={openStory}
+                watched={watched}
+                showWatched
+                onWatched={toggleWatched}
+                saved={savedVideoIds}
+                onSave={toggleSavedVideo}
+              />
             )}
           </main>
         </>
@@ -889,19 +1057,87 @@ export default function App() {
                       {section.stories.length} {section.stories.length === 1 ? 'story' : 'stories'}
                     </p>
                   </header>
-                  <div className="section__list">
-                    {section.stories.map((story) => (
-                      <Story
-                        key={story.id}
-                        story={story}
-                        variant="brief"
-                        {...storyProps(story)}
-                      />
-                    ))}
-                  </div>
+                  {section.stories.length >= 4 && columns > 1 ? (
+                    // Many stories are packed into columns of even height, so no row is left with gaps.
+                    <div className="section__list section__list--packed" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+                      {pack(section.stories, columns).map((column, i) => (
+                        <div className="section__col" key={i}>
+                          {column.map((story) => (
+                            <Story key={story.id} story={story} variant="brief" {...storyProps(story)} />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="section__list">
+                      {section.stories.map((story) => (
+                        <Story key={story.id} story={story} variant="brief" {...storyProps(story)} />
+                      ))}
+                    </div>
+                  )}
                 </section>
               ))}
             </div>
+
+            {activeBudget === null && edition.videos && edition.videos.length > 0 && (
+              <Watch
+                videos={edition.videos}
+                stories={everyStory}
+                onOpen={openStory}
+                watched={watched}
+                showWatched={showRead}
+                onWatched={toggleWatched}
+                saved={savedVideoIds}
+                onSave={toggleSavedVideo}
+              />
+            )}
+
+            {activeBudget === null && edition.more && edition.more.length > 0 && (
+              <details className="more">
+                <summary className="more__summary">
+                  {edition.more.length} more {edition.more.length === 1 ? 'story' : 'stories'} today
+                </summary>
+                <ul className="more__list">
+                  {edition.more.map((item) => (
+                    <li className="more__item" key={item.headline}>
+                      {item.url ? (
+                        <a className="more__headline" href={item.url} target="_blank" rel="noreferrer">
+                          {item.headline}
+                        </a>
+                      ) : (
+                        <span className="more__headline">{item.headline}</span>
+                      )}
+                      <span className="more__text">{item.summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {activeBudget === null && edition.earlier && edition.earlier.length > 0 && (
+              <section className="more more--earlier" aria-labelledby="earlier-title">
+                <h2 className="more__title" id="earlier-title">
+                  From the last edition
+                </h2>
+                <p className="more__note">Gone tomorrow unless you save them.</p>
+                <ul className="more__list">
+                  {edition.earlier.map((story) => (
+                    <li className="more__item" key={story.id}>
+                      <span className="more__headline">{story.headline}</span>
+                      <span className="more__text">{story.summary}</span>
+                      <button
+                        type="button"
+                        className="text-button more__save"
+                        aria-pressed={saved.includes(story.id)}
+                        onClick={() => toggleSaved(story.id)}
+                      >
+                        {saved.includes(story.id) ? 'Saved' : 'Save for later'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </main>
 
           <footer className="end">
@@ -911,10 +1147,14 @@ export default function App() {
             <div className="end__body">
               <h2 className="end__title">You’re caught up.</h2>
               <p className="end__text">
-                {activeBudget === null
-                  ? `That was every story from ${edition.postCount} posts by ${edition.peopleCount} people you follow.`
-                  : `That was your ${activeBudget}-minute edition: the ${total} biggest of ${everyStory.length} stories.`}{' '}
-                The next edition arrives at {clock(edition.nextRefreshAt)}.
+                {activeBudget !== null
+                  ? `That was your ${activeBudget}-minute edition: the ${total} biggest of ${everyStory.length} stories.`
+                  : ON_DESK
+                    ? `That was today’s ${total === 1 ? 'story' : `${total} stories`} from ${edition.postCount} new items across ${edition.peopleCount} ${edition.peopleCount === 1 ? 'platform' : 'platforms'}.`
+                    : `That was every story from ${edition.postCount} posts by ${edition.peopleCount} people you follow.`}{' '}
+                {ON_DESK
+                  ? `The next edition arrives ${longDate(edition.nextRefreshAt)} at ${clock(edition.nextRefreshAt)}.`
+                  : `The next edition arrives at ${clock(edition.nextRefreshAt)}.`}
               </p>
               <p className="end__actions">
                 {activeBudget !== null && (

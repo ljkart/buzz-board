@@ -4,14 +4,26 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/archivo/wdth.css'
 import '@fontsource-variable/faustina/wght.css'
 import './index.css'
-import { setLiveEdition } from './data/edition'
-import type { Edition } from './data/edition'
+import { deskId, setDesks, setLiveEdition } from './data/edition'
+import type { DeskInfo, Edition } from './data/edition'
 
 // Use the real edition when the local server is running. Without it, or with ?demo=…, the demo edition is shown.
 async function loadEdition() {
-  if (new URLSearchParams(window.location.search).has('demo')) return
+  const query = new URLSearchParams(window.location.search)
+  if (query.has('demo')) return
+  // ?desk=<id> opens that desk's edition instead of the timeline's.
+  const which = deskId === null ? '' : `?desk=${encodeURIComponent(deskId)}`
   try {
-    const response = await fetch('/api/edition', { signal: AbortSignal.timeout(4000) })
+    const [response, list] = await Promise.all([
+      fetch(`/api/edition${which}`, { signal: AbortSignal.timeout(4000) }),
+      fetch('/api/desks', { signal: AbortSignal.timeout(4000) }).catch(() => null),
+    ])
+    if (list?.ok) setDesks(((await list.json()) as { desks: DeskInfo[] }).desks)
+    // A desk that no longer exists falls back to the timeline.
+    if (response.status === 404 && deskId !== null) {
+      window.location.replace('./')
+      return
+    }
     if (!response.ok) return
     const body = (await response.json()) as { edition: Edition | null; signedOut: boolean }
     setLiveEdition(body.edition, body.signedOut)

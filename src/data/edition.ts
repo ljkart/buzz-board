@@ -3,7 +3,7 @@
 import type { Edition, SourcePost, Story } from './types'
 import { SECTION_NAMES } from './types'
 
-export type { Edition, SectionId, Side, SourcePost, Story, TimelineEntry } from './types'
+export type { Edition, SectionId, Side, SourcePost, Story, TimelineEntry, Video } from './types'
 export { SECTION_NAMES } from './types'
 
 const day = '2026-12-07'
@@ -767,6 +767,31 @@ export let source: 'demo' | 'live' | 'empty' = 'demo'
 
 /** X ended the collector's session. */
 export let signedOut = false
+
+/** A desk as the server lists it: one topic followed across platforms, with its own edition. */
+export interface DeskInfo {
+  id: string
+  name: string
+  about: string
+  topics: string[]
+  /** The most stories one edition shows. */
+  limit: number
+  /** The hour of the day by which the day's edition is made. */
+  hour: number
+  sections: { id: string; name: string; about: string; on: boolean }[]
+  updatedAt: string | null
+  error: string | null
+}
+
+/** The desk this page shows, from ?desk=<id>. Null means the X timeline. */
+export const deskId = new URLSearchParams(window.location.search).get('desk')
+
+/** The reader's desks, for the switcher. Empty in the demo. */
+export let desks: DeskInfo[] = []
+
+export function setDesks(list: DeskInfo[]) {
+  desks = list
+}
 
 export function setLiveEdition(live: Edition | null, isSignedOut: boolean) {
   source = live ? 'live' : 'empty'

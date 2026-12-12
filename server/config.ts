@@ -93,6 +93,27 @@ export function writerSettings(): WriterSettings {
   }
 }
 
+/** Which of X's two home tabs is read: the algorithm's pick, or only the people followed, newest first. */
+export type TimelineTab = 'for-you' | 'following'
+
+export function timelineTab(): TimelineTab {
+  return (readSaved() as { timelineTab?: unknown }).timelineTab === 'following' ? 'following' : 'for-you'
+}
+
+export function saveTimelineTab(tab: TimelineTab) {
+  saveSettings({ timelineTab: tab } as unknown as Partial<WriterSettings>)
+}
+
+/** The desk sources the reader has turned off, by id. Desk searches leave them out. */
+export function sourcesOff(): string[] {
+  const saved = (readSaved() as { sourcesOff?: unknown }).sourcesOff
+  return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+}
+
+export function saveSourcesOff(ids: string[]) {
+  saveSettings({ sourcesOff: [...new Set(ids)] } as unknown as Partial<WriterSettings>)
+}
+
 /** A section of the magazine, described in the reader's own words. */
 export interface SectionSetting {
   id: string
@@ -151,6 +172,96 @@ export function cleanReaderSettings(input: { sections?: unknown; mute?: unknown 
 export function readerSettings(): ReaderSettings {
   const saved = readSaved() as { sections?: unknown; mute?: unknown }
   return cleanReaderSettings(saved)
+}
+
+/**
+ * A desk is one topic followed across platforms, with its own edition.
+ * The timeline is not a desk: it is the people you follow on X.
+ */
+export interface Desk {
+  id: string
+  name: string
+  /** One line, in the reader's words, saying what the desk covers. */
+  about: string
+  /** What to search each platform for. */
+  topics: string[]
+  /** The most stories one edition shows. The rest of the day's stories are listed by headline only. */
+  limit: number
+  /** The hour of the day, 0 to 23, by which the day's edition is made. */
+  hour: number
+  sections: SectionSetting[]
+}
+
+export const DESK_LIMITS = [5, 10, 15, 20]
+
+/** A desk searches two days back, so nothing falls between two daily runs. Only what was not shown before is kept. */
+export const DESK_SEARCH_DAYS = 2
+
+/** The latest moment a desk's edition was due: today at its hour, or yesterday's if that hour is still ahead. */
+export function lastSlot(hour: number, now = new Date()): Date {
+  const slot = new Date(now)
+  slot.setHours(hour, 0, 0, 0)
+  if (slot.getTime() > now.getTime()) slot.setDate(slot.getDate() - 1)
+  return slot
+}
+
+export const DEFAULT_DESKS: Desk[] = [
+  {
+    id: 'ai',
+    name: 'AI',
+    about: 'What is happening in artificial intelligence: models, tools, research, policy and the companies involved',
+    topics: ['AI model releases', 'AI coding agents', 'AI regulation and policy', 'AI research papers'],
+    limit: 10,
+    hour: 6,
+    sections: [
+      { id: 'releases', name: 'Releases & tools', about: 'New models, products, tools and updates', on: true },
+      { id: 'research', name: 'Research', about: 'Papers, benchmarks and technical findings', on: true },
+      { id: 'policy', name: 'Policy', about: 'Laws, regulation, safety and governments', on: true },
+      { id: 'business', name: 'Business', about: 'Companies, funding, deals and people', on: true },
+      { id: OTHER_SECTION, name: 'Everything else', about: 'Stories that fit no other section', on: true },
+    ],
+  },
+]
+
+const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+
+/** Tidies a desk from the Settings page or the file. Returns null when it has no name or nothing to search for. */
+export function cleanDesk(input: unknown, taken: Set<string>): Desk | null {
+  const item = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+  const name = text(item.name, 40)
+  const topics = [...new Set((Array.isArray(item.topics) ? item.topics : [])
+    // A search phrase is handed to a command, so it may not begin like one of its options.
+    .map((topic) => text(topic, 80).replace(/^-+\s*/, '')).filter(Boolean))].slice(0, 6)
+  if (!name || topics.length === 0) return null
+  const base = slug(text(item.id, 40) || name) || 'desk'
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+  return {
+    id,
+    name,
+    about: text(item.about, 200),
+    topics,
+    limit: DESK_LIMITS.includes(Number(item.limit)) ? Number(item.limit) : 10,
+    hour: Number.isInteger(item.hour) && Number(item.hour) >= 0 && Number(item.hour) <= 23 ? Number(item.hour) : 6,
+    sections: cleanReaderSettings({ sections: Array.isArray(item.sections) ? item.sections : [] }).sections,
+  }
+}
+
+/** The reader's desks. Until they change them, there is one: AI. */
+export function desks(): Desk[] {
+  const saved = (readSaved() as { desks?: unknown }).desks
+  if (!Array.isArray(saved)) return DEFAULT_DESKS
+  const taken = new Set<string>()
+  return saved.flatMap((raw) => {
+    const desk = cleanDesk(raw, taken)
+    if (!desk) return []
+    taken.add(desk.id)
+    return [desk]
+  })
+}
+
+export function saveDesks(next: Desk[]) {
+  saveSettings({ desks: next } as unknown as Partial<WriterSettings>)
 }
 
 export function saveReaderSettings(next: ReaderSettings) {

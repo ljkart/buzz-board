@@ -287,219 +287,6 @@ mark.new {
 
 /* ---------- Account: who this edition is for ---------- */
 
-.account {
-  position: relative;
-  display: flex;
-}
-
-.account__button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4em;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--ink);
-  font: inherit;
-  font-family: var(--font-display);
-  font-stretch: 92%;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  text-transform: none;
-  cursor: pointer;
-}
-
-/* 44px tap target around a small control */
-.account__button::before {
-  content: '';
-  position: absolute;
-  inset: 50% 0 auto 0;
-  min-width: 2.75rem;
-  height: 2.75rem;
-  translate: 0 -50%;
-}
-
-.account__icon {
-  position: relative;
-  display: inline-grid;
-}
-
-/* State at a glance: a filled highlighter dot when connected, a hollow one when not */
-.account__dot {
-  position: absolute;
-  right: -0.2rem;
-  bottom: -0.15rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 1.5px solid var(--ink);
-  box-shadow: 0 0 0 1.5px var(--paper);
-}
-
-.account__button[data-status='connected'] .account__dot {
-  background: var(--mark);
-}
-
-.account__button[data-status='demo'] .account__dot {
-  display: none;
-}
-
-/* Not connected is worth a second look: the label takes the highlighter */
-.account__button[data-status='signed-out'] .account__label,
-.account__button[data-status='none'] .account__label {
-  padding: 0.1em 0.4em;
-  background: var(--mark);
-  color: var(--mark-ink);
-}
-
-.account__label {
-  display: none;
-  white-space: nowrap;
-}
-
-.account__button[data-status='signed-out'] .account__label,
-.account__button[data-status='none'] .account__label {
-  display: inline;
-}
-
-@media (min-width: 40rem) {
-  .account__label {
-    display: inline;
-  }
-}
-
-.account__button[aria-expanded='true'] .account__label {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
-}
-
-.account__panel {
-  position: absolute;
-  top: calc(100% + var(--space-sm));
-  right: calc(var(--space-md) * -1 - 1.125rem);
-  z-index: 5;
-  width: min(18rem, 100vw - 2 * var(--page-pad));
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--text-base);
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink);
-}
-
-.account__who {
-  display: grid;
-  gap: var(--space-2xs);
-  padding: var(--space-md);
-}
-
-.account__state {
-  justify-self: start;
-  margin-bottom: var(--space-2xs);
-  padding: 0.1em 0.45em;
-  background: var(--ink);
-  color: var(--paper);
-  font-family: var(--font-display);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.account__state[data-status='signed-out'],
-.account__state[data-status='none'] {
-  background: var(--mark);
-  color: var(--mark-ink);
-}
-
-.account__name {
-  font-family: var(--font-display);
-  font-stretch: 88%;
-  font-size: var(--text-md);
-  font-weight: 700;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.account__handle,
-.account__note {
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  color: var(--ink-soft);
-}
-
-.account__list {
-  border-top: 1px solid var(--ink);
-}
-
-.account__list li + li {
-  border-top: 1px solid var(--hairline);
-}
-
-.account__list button {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0 var(--space-md);
-  background: none;
-  border: 0;
-  font-family: var(--font-display);
-  font-stretch: 92%;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
-}
-
-.account__list button:focus-visible {
-  outline-offset: -3px;
-}
-
-@media (hover: hover) {
-  .account__list button:hover {
-    background: var(--paper-deep);
-  }
-
-  .account__button:hover .account__label {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-}
-
-.account__confirm {
-  display: grid;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border-top: 1px solid var(--ink);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-}
-
-.account__confirm-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-}
-
-.account__confirm .button {
-  padding: var(--space-xs) var(--space-md);
-  min-height: 2.75rem;
-}
-
-.account__confirm button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.account__error {
-  font-weight: 600;
-}
-
 /* Keyboard hint beside "Back to the edition", only where there is a keyboard */
 .settings__esc {
   display: none;
@@ -630,13 +417,14 @@ mark.new {
 
 /* ---------- Notice (collector signed out) ---------- */
 
+/* A quiet line under the masthead: it says the timeline is paused without shouting over the stories. */
 .notice {
-  margin-top: var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--ink);
-  background: var(--paper-deep);
-  font-size: var(--text-base);
-  max-width: 75ch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+  margin-top: var(--space-sm);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
 }
 
 /* ---------- Section jump bar ---------- */
@@ -919,11 +707,23 @@ mark.new {
   outline-offset: 4px;
 }
 
+/* Hover tints the whole card. The shadow carries the tint past the text without moving the layout. */
+.story__head {
+  transition:
+    background-color 0.15s var(--ease-out),
+    box-shadow 0.15s var(--ease-out);
+}
+
 @media (hover: hover) {
-  .story__head:hover .story__toggle {
-    text-decoration: underline;
-    text-decoration-thickness: 0.07em;
-    text-underline-offset: 0.14em;
+  .story__head:hover {
+    background: var(--paper-deep);
+    box-shadow: 0 0 0 var(--space-xs) var(--paper-deep);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story__head {
+    transition: none;
   }
 }
 
@@ -1354,7 +1154,28 @@ mark.new {
   inset: -0.8rem -0.875rem;
 }
 
-.save path {
+/* Mark as read sits beside the bookmark. It is drawn with strokes, so pressed is ink, not a fill. */
+.save--read {
+  right: 1.875rem;
+  width: 1.125rem;
+  color: var(--ink-soft);
+}
+
+.save--read[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.save--read[aria-pressed='true'] svg {
+  stroke-width: 2.5;
+}
+
+@media (hover: hover) {
+  .save--read:hover {
+    color: var(--ink);
+  }
+}
+
+.save:not(.save--read) path {
   fill: none;
   stroke: var(--ink-soft);
   stroke-width: 1.5;
@@ -1362,13 +1183,13 @@ mark.new {
   transition: fill 160ms var(--ease-out);
 }
 
-.save[aria-pressed='true'] path {
+.save:not(.save--read)[aria-pressed='true'] path {
   fill: var(--ink);
   stroke: var(--ink);
 }
 
 @media (hover: hover) {
-  .save:hover path {
+  .save:not(.save--read):hover path {
     stroke: var(--ink);
   }
 }
@@ -1533,6 +1354,35 @@ mark.new {
 .story__detail {
   line-height: 1.5;
   max-width: 65ch;
+}
+
+/* The takeaways, set as a ruled list so they can be scanned before the full account. */
+.story__points {
+  max-width: 65ch;
+}
+
+.story__points ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.story__points li {
+  position: relative;
+  padding: var(--space-xs) 0 var(--space-xs) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  line-height: 1.4;
+}
+
+.story__points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1.05em;
+  width: 0.5rem;
+  height: 2px;
+  background: var(--ink);
 }
 
 .posts {
@@ -2661,14 +2511,27 @@ html:has(.quick[open]) {
 .settings__form {
   display: grid;
   gap: var(--space-xl);
-  max-width: 52rem;
-  padding-top: var(--space-lg);
 }
 
-.settings .settings__account {
-  max-width: 52rem;
-  padding: var(--space-lg) 0 var(--space-xl);
+/* Four parts, each under its own title, with a rule between them. */
+.settings > .settings__group,
+.settings > .settings__form {
+  max-width: 56rem;
+  padding: var(--space-xl) 0;
   border-bottom: 1px solid var(--ink);
+}
+
+.settings > .settings__form {
+  border-bottom: 0;
+}
+
+.settings__title {
+  padding: 0;
+  font-family: var(--font-display);
+  font-stretch: 80%;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .settings__account-state {
@@ -2791,11 +2654,6 @@ html:has(.quick[open]) {
   accent-color: var(--ink);
 }
 
-.settings .settings__sections {
-  max-width: 52rem;
-  padding: var(--space-lg) 0 var(--space-xl);
-  border-bottom: 1px solid var(--ink);
-}
 
 .section-list {
   display: grid;
@@ -3119,4 +2977,899 @@ html:has(.quick[open]) {
   justify-items: start;
   gap: var(--space-md);
   padding-top: var(--space-3xl);
+}
+
+/* ---------- Desks: one topic each, followed across platforms ---------- */
+
+.desks {
+  display: flex;
+  gap: var(--space-lg);
+  margin-inline: calc(var(--page-pad) * -1);
+  padding-inline: var(--page-pad);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--hairline);
+  font-family: var(--font-display);
+  font-stretch: 84%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.desks a {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 2.75rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  box-shadow: inset 0 -3px 0 transparent;
+}
+
+.desks a[aria-current] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
+@media (hover: hover) {
+  .desks a:hover {
+    color: var(--ink);
+  }
+}
+
+/* How much a story is being discussed. Kept quiet: it informs, it does not compete with the headline. */
+.pulse {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.pulse__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.7em;
+  margin-right: 0.5em;
+}
+
+.pulse__bars i {
+  width: 3px;
+  background: var(--hairline);
+}
+
+.pulse__bars i:nth-child(1) { height: 30%; }
+.pulse__bars i:nth-child(2) { height: 47%; }
+.pulse__bars i:nth-child(3) { height: 65%; }
+.pulse__bars i:nth-child(4) { height: 82%; }
+.pulse__bars i:nth-child(5) { height: 100%; }
+
+.pulse__bars i[data-on] {
+  background: var(--ink-soft);
+}
+
+/* The reader's last line on where a story came from, for those who want to know. */
+.places {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+/* ---------- Watch ---------- */
+
+.watch {
+  margin-top: var(--space-2xl);
+}
+
+.watch__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xl);
+  padding-top: var(--space-md);
+}
+
+.watch__item {
+  min-width: 0;
+}
+
+.watch__item[data-open] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--space-md) var(--space-xl);
+  padding-bottom: var(--space-xl);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.watch__thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  background: var(--paper-deep);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.watch__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.watch__play {
+  position: absolute;
+  right: var(--space-sm);
+  bottom: var(--space-sm);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--mark);
+}
+
+.watch__play::before {
+  content: '';
+  margin-left: 0.2rem;
+  border-left: 0.9rem solid var(--mark-ink);
+  border-top: 0.55rem solid transparent;
+  border-bottom: 0.55rem solid transparent;
+}
+
+.watch__frame {
+  aspect-ratio: 16 / 9;
+  background: var(--paper-deep);
+}
+
+.watch__frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.watch__title {
+  margin-top: var(--space-xs);
+  font-family: var(--font-display);
+  font-stretch: 80%;
+  font-weight: 750;
+  font-size: 1.125rem;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.watch__item[data-open] .watch__title {
+  margin-top: 0;
+  font-size: var(--text-lg);
+}
+
+.watch__facts {
+  margin-top: var(--space-2xs);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.watch__about .label {
+  margin-top: var(--space-md);
+}
+
+.watch__summary {
+  max-width: 60ch;
+  line-height: 1.45;
+}
+
+.watch__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  margin-top: var(--space-md);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .watch__play {
+    transition: transform 0.15s var(--ease-out);
+  }
+
+  .watch__thumb:hover .watch__play {
+    transform: scale(1.08);
+  }
+}
+
+@media (max-width: 60rem) {
+  .watch__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .watch__item[data-open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .watch__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Desks in Settings ---------- */
+
+.desks-editor__list {
+  border-top: 1px solid var(--hairline);
+}
+
+.desks-editor__desk {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.desks-editor__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-md);
+}
+
+.desks-editor__name a {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-stretch: 80%;
+  font-weight: 750;
+  font-size: var(--text-md);
+}
+
+.desks-editor__facts,
+.desks-editor__tools,
+.desks-editor__suggest {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.desks-editor__tools,
+.desks-editor__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-lg);
+}
+
+.desks-editor__add,
+.desks-editor__draft {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.desks-editor__draft {
+  padding: var(--space-md);
+  background: var(--paper-deep);
+}
+
+.desks-editor__draft .settings__input {
+  flex: none;
+  width: 100%;
+}
+
+/* The open player takes the focus so the keyboard follows it; it is not a control, so it shows no ring. */
+.watch__item[data-open]:focus {
+  outline: none;
+}
+
+/* ---------- Sources in Settings ---------- */
+
+.sources__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ink);
+}
+
+/* One line per source on a laptop: name, state, what happened, what to do. */
+.sources__row {
+  display: grid;
+  grid-template-columns: 9rem 8.5rem minmax(0, 1fr) auto;
+  gap: var(--space-2xs) var(--space-md);
+  align-items: baseline;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.sources__name {
+  font-family: var(--font-display);
+  font-stretch: 85%;
+  font-weight: 750;
+  font-size: 1.125rem;
+}
+
+.sources__state {
+  justify-self: start;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A square before the word: filled when it works, hollow when it only could. */
+.sources__state::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5em;
+  border: 1px solid currentColor;
+  background: currentColor;
+}
+
+.sources__row[data-state='ready'] .sources__state::before,
+.sources__row[data-state='empty'] .sources__state::before,
+.sources__row[data-state='off'] .sources__state::before {
+  background: none;
+}
+
+.sources__row[data-state='off'] .sources__state {
+  color: var(--ink-soft);
+}
+
+.sources__row[data-state='failing'] .sources__state {
+  padding: 0.2em 0.45em 0.15em;
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+.sources__row[data-state='failing'] .sources__state::before {
+  display: none;
+}
+
+.sources__note {
+  color: var(--ink-soft);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sources__action {
+  justify-self: end;
+}
+
+.sources__tools {
+  grid-column: 3 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-lg);
+}
+
+.sources__tools,
+.sources__action,
+.sources__foot .text-button {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+}
+
+.sources__wide,
+.sources__panel {
+  grid-column: 1 / -1;
+}
+
+.sources__panel {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--paper-deep);
+}
+
+.sources__panel p {
+  margin: 0;
+}
+
+.sources__field {
+  display: grid;
+  gap: var(--space-2xs);
+  max-width: 32rem;
+}
+
+.sources__field .settings__input {
+  flex: none;
+  width: 100%;
+}
+
+.sources__saved {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.sources__command {
+  justify-self: start;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  font-size: 0.9375rem;
+  user-select: all;
+}
+
+.sources__foot .text-button:disabled {
+  color: var(--ink-soft);
+  text-decoration: none;
+  cursor: default;
+}
+
+@media (max-width: 44rem) {
+  .sources__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sources__state {
+    justify-self: end;
+  }
+
+  .sources__note {
+    grid-column: 1;
+  }
+
+  .sources__tools {
+    grid-column: 1 / -1;
+  }
+
+  .sources__action {
+    grid-column: 2;
+  }
+}
+
+/* A video's mark sits at the end of its facts line, clear of the thumbnail. */
+.watch__item {
+  position: relative;
+}
+
+.watch__mark,
+.watch__save {
+  top: auto;
+  bottom: 0;
+}
+
+.watch__item:not([data-open]) .watch__facts {
+  padding-right: var(--space-3xl);
+}
+
+.watch__item[data-watched] .watch__title,
+.watch__item[data-watched] .watch__facts {
+  color: var(--ink-soft);
+}
+
+.watch__item[data-watched] img {
+  opacity: 0.55;
+}
+
+/* ---------- Sources: live feedback ---------- */
+
+.sources__actions {
+  justify-self: end;
+  display: flex;
+  gap: var(--space-md);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+}
+
+.sources__actions .text-button:disabled {
+  color: var(--ink-soft);
+  text-decoration: none;
+  cursor: default;
+}
+
+.sources__when {
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.sources__said {
+  grid-column: 1 / -1;
+  margin: var(--space-2xs) 0 0;
+}
+
+.settings__message[data-kind='ok'] {
+  border-left: 3px solid var(--ink);
+}
+
+.settings__message[data-kind='wait'] {
+  color: var(--ink-soft);
+}
+
+/* A source being tested: its square blinks, so the row is plainly busy. */
+.sources__row[data-state='checking'] .sources__state::before {
+  background: currentColor;
+  animation: progress-now 0.7s ease-in-out infinite alternate;
+}
+
+/* The row whose test has just ended is marked for a moment, then settles. */
+.sources__row[data-fresh] {
+  animation: sources-fresh 6s var(--ease-out);
+}
+
+@keyframes sources-fresh {
+  from,
+  35% {
+    box-shadow:
+      -0.5rem 0 0 var(--paper-deep),
+      calc(-0.5rem - 3px) 0 0 var(--mark);
+    background: var(--paper-deep);
+  }
+  to {
+    box-shadow:
+      -0.5rem 0 0 transparent,
+      calc(-0.5rem - 3px) 0 0 transparent;
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sources__row[data-state='checking'] .sources__state::before,
+  .sources__row[data-fresh] {
+    animation: none;
+  }
+}
+
+@media (max-width: 44rem) {
+  .sources__actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Which X tab is read: the chosen one is plain ink, the other stays a link. */
+.sources__tab {
+  display: inline-flex;
+  gap: var(--space-sm);
+  color: var(--ink-soft);
+}
+
+.sources__tab .text-button[aria-pressed='true'] {
+  text-decoration: none;
+  font-weight: 750;
+  cursor: default;
+}
+
+.sources__tab .text-button[aria-pressed='false'] {
+  font-weight: 500;
+}
+
+/* ---------- Desk edition: the rest of today, and a last look at yesterday ---------- */
+
+.more {
+  margin-top: var(--space-2xl);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--ink);
+}
+
+.more__summary,
+.more__title {
+  font-family: var(--font-display);
+  font-stretch: 62%;
+  font-weight: 800;
+  font-size: var(--text-lg);
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.more__summary {
+  cursor: pointer;
+}
+
+.more__note {
+  margin-top: var(--space-2xs);
+  color: var(--ink-soft);
+}
+
+.more__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-md) var(--space-2xl);
+  margin-top: var(--space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.more__item {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-2xs);
+}
+
+.more__headline {
+  font-family: var(--font-display);
+  font-stretch: 88%;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.more__text {
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.more__save {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+}
+
+.desks-editor__daily {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+}
+
+.desks-editor__daily select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  padding: 0.125rem var(--space-2xs);
+}
+
+.sources__other {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--hairline);
+}
+
+.sources__signin {
+  font-weight: 750;
+}
+
+/* ---------- Sections packed into columns ---------- */
+
+/* Stories are dealt into columns of even height, so cards of different lengths leave no gaps. */
+.section .section__list.section__list--packed {
+  display: grid;
+  column-gap: var(--space-2xl);
+  align-items: start;
+}
+
+.section__col {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.section__col .story,
+.section .section__list--packed .story:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.section__col .story:last-child {
+  border-bottom: 0;
+}
+
+.section .section__list--packed .story:first-child {
+  grid-column: auto;
+}
+
+/* Only the first story of the section leads it; the tops of the other columns are ordinary stories. */
+.section__col:not(:first-child) .story:first-child .story__headline {
+  font-stretch: 80%;
+  font-size: var(--text-md);
+  line-height: 1.12;
+}
+
+/* A story from a single post with no picture is a short item: its summary is kept to a few lines. */
+.section__list .story[data-weight='light']:not([data-open]) .story__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* The same for the picture: only the section's first story carries a large one. */
+.section__col:not(:first-child) .story:first-child .story__body:has(.plate) {
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+}
+
+.section__col:not(:first-child) .story:first-child .plate {
+  order: 2;
+}
+
+.section__col:not(:first-child) .story:first-child .plate__art {
+  aspect-ratio: 1;
+}
+
+.section__col:not(:first-child) .story:first-child .plate__credit {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* How a source is connected: a quiet line under its note. */
+.sources__via {
+  grid-column: 3 / -1;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.sources__via strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (max-width: 44rem) {
+  .sources__via {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Sources as a table: source, account, status, last read, one action ---------- */
+
+.sources__head,
+.sources__row {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr) 8.5rem 6.5rem 4.5rem;
+  gap: var(--space-2xs) var(--space-md);
+  align-items: baseline;
+}
+
+.sources__head {
+  margin-top: var(--space-md);
+  padding-bottom: var(--space-2xs);
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.sources__head + .sources__list {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.sources__name small,
+.sources__account small,
+.sources__when small {
+  display: block;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+
+.sources__account {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.sources__account strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sources__when {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What is wrong, or what is happening, under the row it is about. */
+.sources__problem {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sources__panel .settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-lg);
+}
+
+@media (max-width: 44rem) {
+  .sources__head {
+    display: none;
+  }
+
+  .sources__list {
+    border-top: 1px solid var(--ink);
+  }
+
+  .sources__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* Name and status on the first line; account and last read under them. */
+  .sources__name {
+    grid-area: 1 / 1;
+  }
+
+  .sources__state {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .sources__account {
+    grid-area: 2 / 1;
+  }
+
+  .sources__when {
+    grid-area: 2 / 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .sources__problem {
+    grid-column: 1 / -1;
+  }
+
+  .sources__actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Renaming a desk: one field and its two answers, on one line where there is room. */
+.desks-editor__rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.desks-editor__rename .settings__legend {
+  flex-basis: 100%;
+}
+
+.desks-editor__rename .settings__input {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+/* A source that is turned off: present, but quiet. */
+.sources__row[data-turned-off] .sources__name,
+.sources__row[data-turned-off] .sources__when {
+  color: var(--ink-soft);
+}
+
+.sources__off {
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--hairline);
 }

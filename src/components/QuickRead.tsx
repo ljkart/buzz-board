@@ -182,8 +182,10 @@ export function QuickRead({
   const hasFull = Boolean(story?.thread) || articleText.length > 0
   const shownTab = story && tabChoice?.id === story.id ? tabChoice.tab : 'story'
   const tabs = [
-    { id: 'story' as const, label: 'Story' },
-    { id: 'posts' as const, label: `Posts ${story?.postCount ?? 0}` },
+    // The tab says what it holds: a summary written from the posts, beside the posts themselves.
+    { id: 'story' as const, label: 'Summary' },
+    // A desk's story is built from items on several platforms, not from posts by people you follow.
+    { id: 'posts' as const, label: `${story?.places ? 'Sources' : 'Posts'} ${story?.postCount ?? 0}` },
   ]
 
   return (
@@ -249,7 +251,7 @@ export function QuickRead({
               {story.headline}
             </h2>
 
-            <div className="reader-tabs" role="group" aria-label="Show the story or its posts">
+            <div className="reader-tabs" role="group" aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}>
               {tabs.map((item) => (
                 <button
                   type="button"
@@ -278,7 +280,26 @@ export function QuickRead({
                   </p>
                 )}
 
-                {story.detail && <p className="story__detail">{story.detail}</p>}
+                {story.points && story.points.length > 0 && (
+                  <div className="story__points">
+                    <span className="label">Key points</span>
+                    <ul>
+                      {story.points.map((point) => (
+                        <li key={point}>{point}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {story.detail &&
+                  story.detail
+                    .split(/\n{2,}/)
+                    .filter((part) => part.trim())
+                    .map((part) => (
+                      <p className="story__detail" key={part}>
+                        {part}
+                      </p>
+                    ))}
 
                 {hasFull && (
                   <div className="full">
@@ -319,7 +340,7 @@ export function QuickRead({
 
                 {story.debate && (
                   <div className="debate">
-                    <p className="label">Where your timeline splits</p>
+                    <p className="label">{story.places ? 'Two views' : 'Where your timeline splits'}</p>
                     <div className="debate__sides">
                       {story.debate.map((side) => (
                         <div className="debate__side" key={side.label}>
@@ -349,6 +370,13 @@ export function QuickRead({
                   </p>
                 )}
 
+                {story.places && story.places.length > 0 && (
+                  <p className="places">
+                    <span className="label">Being discussed on</span>
+                    {story.places.map((place) => `${place.name} ${place.count}`).join(' · ')}
+                  </p>
+                )}
+
                 <FollowRow isFollowed={following.includes(story.id)} onFollow={() => onFollow(story.id)} />
               </>
             )}
@@ -363,7 +391,7 @@ export function QuickRead({
                       <span>{post.handle}</span>
                       <span>{post.time}</span>
                       <a className="post__link" href={postUrl(post)} target="_blank" rel="noopener noreferrer">
-                        Open on X
+                        {story.places ? (post.handle === 'Web' ? 'Open the page' : `Open on ${post.handle}`) : 'Open on X'}
                         <span className="out" aria-hidden="true">
                           {' '}↗
                         </span>
@@ -379,7 +407,7 @@ export function QuickRead({
               </ul>
                 {remaining > 0 && (
                   <p className="quick__posts-more">
-                    {remaining} more {remaining === 1 ? 'post' : 'posts'} in this story
+                    {remaining} more {story.places ? (remaining === 1 ? 'source' : 'sources') : remaining === 1 ? 'post' : 'posts'} in this story
                   </p>
                 )}
               </>

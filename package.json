@@ -1,7 +1,7 @@
 {
   "name": "buzz-board",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Your X timeline as a magazine: posts grouped into stories with headlines, summaries and sections.",
   "license": "MIT",
   "repository": {
@@ -19,6 +19,7 @@
     "serve": "node server/main.ts serve",
     "writer": "node server/main.ts writer",
     "publish-edition": "node server/main.ts publish",
+    "desk": "node server/main.ts desk",
     "screenshots": "node scripts/screenshots.ts",
     "test": "node --test test/*.test.ts"
   },

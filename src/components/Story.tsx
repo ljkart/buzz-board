@@ -1,9 +1,10 @@
-import { Bell, Bookmark, Check } from 'lucide-react'
+import { Bell, Bookmark, Check, CircleCheck } from 'lucide-react'
 import type { Story as StoryData } from '../data/edition'
 import { sectionName } from '../data/edition'
 import { readingTime } from '../lib/budget'
 import { relativeTime } from '../lib/time'
 import { Plate } from './Plate'
+import { Pulse } from './Pulse'
 
 interface Props {
   story: StoryData
@@ -20,6 +21,8 @@ interface Props {
   showSection?: boolean
   onOpen: (id: string) => void
   onSave: (id: string) => void
+  /** Marks the story read, or unread again, without opening it. */
+  onRead: (id: string) => void
 }
 
 function voicesLine(story: StoryData) {
@@ -41,6 +44,7 @@ export function Story({
   showSection = false,
   onOpen,
   onSave,
+  onRead,
 }: Props) {
   const Heading = variant === 'lead' ? 'h2' : 'h3'
 
@@ -50,6 +54,7 @@ export function Story({
       id={`story-${story.id}`}
       data-read={isRead || undefined}
       data-saved={isSaved || undefined}
+      data-weight={story.postCount >= 4 ? 'heavy' : story.postCount === 1 && !story.image?.src ? 'light' : undefined}
     >
       <div className="story__head">
         <p className="story__kicker">
@@ -92,10 +97,16 @@ export function Story({
             )}
             <p className="story__summary">{story.summary}</p>
             <p className="story__meta">
-              <span className="story__voices">{voicesLine(story)}</span>
-              <span>
-                {story.postCount} {story.postCount === 1 ? 'post' : 'posts'}
-              </span>
+              {story.pulse ? (
+                <Pulse level={story.pulse} />
+              ) : (
+                <>
+                  <span className="story__voices">{voicesLine(story)}</span>
+                  <span>
+                    {story.postCount} {story.postCount === 1 ? 'post' : 'posts'}
+                  </span>
+                </>
+              )}
               <time dateTime={story.updatedAt}>{relativeTime(story.updatedAt, editionTime)}</time>
               <span>{readingTime(story)}</span>
             </p>
@@ -104,9 +115,21 @@ export function Story({
 
         <button
           type="button"
+          className="save save--read"
+          aria-pressed={isRead}
+          aria-label={isRead ? `Mark as unread: ${story.headline}` : `Mark as read: ${story.headline}`}
+          title={isRead ? 'Mark as unread' : 'Mark as read'}
+          onClick={() => onRead(story.id)}
+        >
+          <CircleCheck size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
           className="save"
           aria-pressed={isSaved}
           aria-label={isSaved ? `Remove from saved: ${story.headline}` : `Save for later: ${story.headline}`}
+          title={isSaved ? 'Remove from saved' : 'Save for later'}
           onClick={() => onSave(story.id)}
         >
           <Bookmark size={18} strokeWidth={1.75} aria-hidden="true" />

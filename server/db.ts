@@ -63,7 +63,22 @@ interface PostRow {
 
 export function postsSince(sinceIso: string, limit: number): Post[] {
   const rows = db
-    .prepare('SELECT * FROM posts WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?')
+    // "For you" shows posts older than a day. One first seen in the window counts too, if it is under a week old.
+    .prepare(
+      'SELECT * FROM posts WHERE created_at >= ? OR (seen_at >= ? AND created_at >= ?) ORDER BY created_at DESC LIMIT ?',
+    )
+    .all(sinceIso, sinceIso, new Date(Date.parse(sinceIso) - 6 * 86_400_000).toISOString(), limit) as unknown as PostRow[]
+  return rows.map((r) => ({
+    id: r.id, name: r.name, handle: r.handle, createdAt: r.created_at, text: r.text, url: r.url,
+    conversationId: r.conversation_id, quotedId: r.quoted_id,
+    links: JSON.parse(r.links) as string[], images: JSON.parse(r.images) as string[],
+  }))
+}
+
+/** Posts first seen after a moment, newest first: what a read brought in that was not there before. */
+export function postsSeenSince(sinceIso: string, limit: number): Post[] {
+  const rows = db
+    .prepare('SELECT * FROM posts WHERE seen_at > ? ORDER BY created_at DESC LIMIT ?')
     .all(sinceIso, limit) as unknown as PostRow[]
   return rows.map((r) => ({
     id: r.id, name: r.name, handle: r.handle, createdAt: r.created_at, text: r.text, url: r.url,
@@ -83,6 +98,8 @@ export function prune() {
   db.prepare('DELETE FROM posts WHERE seen_at < ?').run(before(14))
   db.prepare('DELETE FROM threads WHERE fetched_at < ?').run(before(30))
   db.prepare('DELETE FROM articles WHERE fetched_at < ?').run(before(30))
+  // Only the newest edition is shown; two more are kept in case one has to be looked at again.
+  db.prepare('DELETE FROM editions WHERE id NOT IN (SELECT id FROM editions ORDER BY id DESC LIMIT 3)').run()
 }
 
 export function newestPostTime(): string | null {
