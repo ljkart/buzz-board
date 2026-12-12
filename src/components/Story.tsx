@@ -111,6 +111,21 @@ export function Story({
               <span>{readingTime(story)}</span>
             </p>
           </div>
+          {variant === 'lead' && !story.image?.src && ((story.points?.length ?? 0) > 0 || story.why) && (
+            // With no picture, the lead's second column carries what is worth knowing.
+            <div className="story__know">
+              <p className="label">{story.points?.length ? 'What to know' : 'Why it matters'}</p>
+              {story.points?.length ? (
+                <ul>
+                  {story.points.slice(0, 3).map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{story.why}</p>
+              )}
+            </div>
+          )}
         </div>
 
         <button

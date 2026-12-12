@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { DeskInfo } from '../data/edition'
 import { when } from '../lib/when.ts'
 import { source } from '../data/edition'
 import { DesksEditor } from './DesksEditor'
@@ -306,9 +307,11 @@ type Filter = 'suggested' | 'free' | 'all'
 export function Settings({
   onBack,
   onAccount,
+  onDesks,
   signedOutHint,
 }: {
   onBack: () => void
+  onDesks?: (desks: DeskInfo[]) => void
   onAccount: (account: { name: string; handle: string } | null, signedOut: boolean) => void
   signedOutHint: boolean
 }) {
@@ -509,12 +512,18 @@ export function Settings({
         </div>
       ) : (
         <>
+          <nav className="settings__jump" aria-label="Settings sections">
+            <a href="#sources-title">Sources</a>
+            <a href="#desks-title">Desks</a>
+            <a href="#sections-title">Timeline sections</a>
+            <a href="#writer-title">Writer</a>
+          </nav>
           <Sources timeline={<XAccount onAccount={onAccount} signedOutHint={signedOutHint} />} />
-          <DesksEditor hasModel={saved !== null && saved.writer !== 'basic'} />
+          <DesksEditor hasModel={saved !== null && saved.writer !== 'basic'} onChange={onDesks} />
           <SectionsEditor hasModel={saved !== null && saved.writer !== 'basic'} />
           <div className="settings__form">
             <fieldset className="settings__group">
-              <legend className="settings__title">Writer</legend>
+              <legend className="settings__title" id="writer-title">Writer</legend>
               <p className="settings__help">What turns the posts into headlines and summaries.</p>
               {saved && (
                 <p className="settings__inuse">

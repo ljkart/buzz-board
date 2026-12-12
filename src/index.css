@@ -3873,3 +3873,127 @@ html:has(.quick[open]) {
   padding-top: var(--space-sm);
   border-top: 1px solid var(--hairline);
 }
+
+/* ---------- A lead with no picture: what to know takes the second column ---------- */
+
+.story__know {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--ink);
+}
+
+.story__know ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story__know li,
+.story__know > p:not(.label) {
+  padding-block: var(--space-xs);
+  line-height: 1.4;
+}
+
+.story__know li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+@container (min-width: 40rem) {
+  .story--lead .story__body:has(.story__know) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+}
+
+/* ---------- Sections fill their rows ---------- */
+
+@media (min-width: 64rem) {
+  /* Always three columns: each section's span is worked out so that every row is full. */
+  .sections[data-count] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .section[data-span='2'] {
+    grid-column: span 2;
+  }
+
+  /* One story alone in a full-width section keeps a readable measure. */
+  .section[data-size='wide'] .section__list .story:only-child {
+    grid-column: 1 / -1;
+    max-width: 48rem;
+  }
+}
+
+/* The rest of a long section, one press away. */
+.section__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-md);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--ink);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.section__more span {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+/* ---------- Settings: jump to a part ---------- */
+
+.settings__jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-lg);
+  margin-top: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--hairline);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings__jump a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  padding-block: var(--space-2xs);
+}
+
+.settings__jump a:hover,
+.settings__jump a:focus-visible {
+  color: var(--ink);
+}
+
+.settings .settings__title {
+  scroll-margin-top: 4rem;
+}
+
+/* ---------- Phones and touch screens: links and buttons are easy to hit ---------- */
+
+@media (max-width: 44rem), (pointer: coarse) {
+  .text-button,
+  .settings__jump a,
+  .desks a,
+  .jump__sections a,
+  .views button,
+  .more summary {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .icon-button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
