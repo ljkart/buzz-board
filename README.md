@@ -24,13 +24,20 @@ It runs on your own computer. There is no hosted service and no account with Buz
 | --- | --- |
 | ![A story open in the reader, with its summary, why it matters and the source posts one tab away](docs/screenshots/story-light.png) | ![The front page in dark mode](docs/screenshots/front-page-dark.png) |
 
+**A desk.** One subject followed across Reddit, X, YouTube, Hacker News and news sites. The bars under each
+story show how widely it is being discussed.
+
+![The AI desk: a lead story and two secondaries, each marked with how widely it is discussed, and the desk switcher under the masthead](docs/screenshots/desk-light.png)
+
 <p align="center">
-  <img src="docs/screenshots/phone-front-page.png" width="300" alt="The front page on a phone" />
+  <img src="docs/screenshots/phone-front-page.png" width="260" alt="The front page on a phone" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/phone-story.png" width="300" alt="A story open on a phone, in dark mode" />
+  <img src="docs/screenshots/phone-story.png" width="260" alt="A story open on a phone, in dark mode" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/phone-desk.png" width="260" alt="The AI desk on a phone" />
 </p>
 
-The screenshots show the built-in demo edition, not a real timeline. Photo credits are in
+The screenshots show the built-in demo edition and demo desk, not a real timeline. Photo credits are in
 [docs/CREDITS.md](docs/CREDITS.md).
 
 ## Try it in two minutes
@@ -44,7 +51,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Without the local server running, the app shows a demo edition with sample stories.
+Open http://localhost:5173. Without the local server running, the app shows a demo edition with sample stories
+and one demo desk, AI, beside it.
 When you want your own timeline, follow [Getting started](#getting-started).
 
 ## What it does
