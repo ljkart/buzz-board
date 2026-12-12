@@ -167,6 +167,27 @@ function loadBudget(): number | null {
   return BUDGET_CHOICES.includes(stored) ? stored : null
 }
 
+/** The most stories a long section shows before the rest are folded away. */
+const SECTION_CAP = 12
+
+/**
+ * How many of the page's three columns each section takes. A section with four or more stories takes all three.
+ * Shorter ones sit side by side, and the last of a run widens to fill its row, so no row ends half empty.
+ */
+function spansOf(sizes: number[]): (1 | 2 | 3)[] {
+  const spans: (1 | 2 | 3)[] = sizes.map((size) => (size >= 4 ? 3 : 1))
+  let run: number[] = []
+  const close = () => {
+    const over = run.length % 3
+    if (over === 1) spans[run[run.length - 1]] = 3
+    if (over === 2) spans[run[run.length - 1]] = 2
+    run = []
+  }
+  sizes.forEach((size, at) => (size >= 4 ? close() : run.push(at)))
+  close()
+  return spans
+}
+
 /** Roughly how tall a brief story is, in lines of text: enough to balance columns, not to measure them. */
 function heightOf(story: StoryData): number {
   const beside = story.image?.src ? 30 : 40
@@ -203,6 +224,10 @@ export default function App() {
   const [read, setRead] = useState(loadRead)
   const [watched, setWatched] = useState(loadWatched)
   const columns = useColumns()
+  // The desks in the menu. Settings changes them, and the menu follows without a reload.
+  const [deskList, setDeskList] = useState(desks)
+  // Long sections show their first stories; the rest are one press away.
+  const [opened, setOpened] = useState<string[]>([])
   const [savedVideos, setSavedVideos] = useState(loadSavedVideos)
   const [undoTo, setUndoTo] = useState<{ lastRead: string; read: string[]; watched: string[] } | null>(null)
   // Read stories leave the edition unless the reader asks to see them.
@@ -288,6 +313,7 @@ export default function App() {
   const visibleSections = sections
     .map((section) => ({ ...section, stories: section.stories.filter((s) => !isHidden(s)) }))
     .filter((section) => section.stories.length > 0)
+  const sectionSpans = spansOf(visibleSections.map((section) => section.stories.length))
   const readerStories = readerIds
     ? readerIds.flatMap((id) => findStory(id) ?? [])
     : stories
@@ -586,13 +612,13 @@ export default function App() {
       >
         <Bell size={18} strokeWidth={2} aria-hidden="true" />
         <span>
-          Following <span className="jump__count">{followCount}</span>
+          Following{followCount > 0 && <span className="jump__count"> {followCount}</span>}
         </span>
       </button>
       <button type="button" aria-current={view === 'saved' ? 'page' : undefined} onClick={() => show('saved')}>
         <Bookmark size={18} strokeWidth={2} aria-hidden="true" />
         <span>
-          Saved <span className="jump__count">{saved.length + savedVideos.length}</span>
+          Saved{saved.length + savedVideos.length > 0 && <span className="jump__count"> {saved.length + savedVideos.length}</span>}
         </span>
       </button>
     </nav>
@@ -711,12 +737,12 @@ export default function App() {
         )}
       </header>
 
-      {desks.length > 0 && (
+      {deskList.length > 0 && (
         <nav className="desks" aria-label="Desks">
           <a href="./" aria-current={ON_DESK ? undefined : 'page'}>
             My timeline
           </a>
-          {desks.map((desk) => (
+          {deskList.map((desk) => (
             <a href={`?desk=${encodeURIComponent(desk.id)}`} key={desk.id} aria-current={desk.id === deskId ? 'page' : undefined}>
               {desk.name}
             </a>
@@ -767,6 +793,7 @@ export default function App() {
           onBack={() => show('edition')}
           signedOutHint={accountSignedOut}
           onAccount={(_account, isOut) => setAccountSignedOut(isOut)}
+          onDesks={setDeskList}
         />
       ) : isEmpty ? (
         <main className="empty">
@@ -943,9 +970,7 @@ export default function App() {
           <div className="jump">
             <nav className="jump__sections" aria-label="Sections">
               {topStories.length > 0 && (
-                <a href="#top-stories">
-                  Top <span className="jump__count">{topStories.length}</span>
-                </a>
+                <a href="#top-stories">Top</a>
               )}
               {visibleSections.map((section) => {
                 const fresh = section.stories.filter(isNew).length
@@ -953,7 +978,7 @@ export default function App() {
                   <a href={`#section-${section.id}`} key={section.id}>
                     <span className="jump__long">{section.name}</span>
                     <span className="jump__short">{section.shortName}</span>{' '}
-                    <span className="jump__count">{section.stories.length}</span>
+                    {fresh === 0 && <span className="jump__count">{section.stories.length}</span>}
                     {fresh > 0 && (
                       <mark className="new">
                         {fresh}
@@ -1043,10 +1068,17 @@ export default function App() {
             )}
 
             <div className="sections" data-count={visibleSections.length}>
-              {visibleSections.map((section) => (
+              {visibleSections.map((section, at) => {
+                const span = sectionSpans[at]
+                const long = section.stories.length > SECTION_CAP + 3 && !opened.includes(section.id)
+                const shown = long ? section.stories.slice(0, SECTION_CAP) : section.stories
+                const hidden = section.stories.length - shown.length
+                const across = Math.min(columns, shown.length)
+                return (
                 <section
                   className="section"
-                  data-size={section.stories.length >= 4 ? 'wide' : undefined}
+                  data-size={span === 3 ? 'wide' : undefined}
+                  data-span={span === 2 ? '2' : undefined}
                   id={`section-${section.id}`}
                   key={section.id}
                   aria-labelledby={`heading-${section.id}`}
@@ -1057,10 +1089,10 @@ export default function App() {
                       {section.stories.length} {section.stories.length === 1 ? 'story' : 'stories'}
                     </p>
                   </header>
-                  {section.stories.length >= 4 && columns > 1 ? (
-                    // Many stories are packed into columns of even height, so no row is left with gaps.
-                    <div className="section__list section__list--packed" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-                      {pack(section.stories, columns).map((column, i) => (
+                  {span === 3 && across > 1 ? (
+                    // Stories are packed into columns of even height, so no row is left with gaps.
+                    <div className="section__list section__list--packed" style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+                      {pack(shown, across).map((column, i) => (
                         <div className="section__col" key={i}>
                           {column.map((story) => (
                             <Story key={story.id} story={story} variant="brief" {...storyProps(story)} />
@@ -1070,13 +1102,25 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="section__list">
-                      {section.stories.map((story) => (
+                      {shown.map((story) => (
                         <Story key={story.id} story={story} variant="brief" {...storyProps(story)} />
                       ))}
                     </div>
                   )}
+                  {hidden > 0 && (
+                    <p className="section__more">
+                      <button type="button" className="text-button" onClick={() => setOpened((now) => [...now, section.id])}>
+                        Show {hidden} more in {section.name}
+                      </button>
+                      {(() => {
+                        const fresh = section.stories.slice(SECTION_CAP).filter(isNew).length
+                        return fresh > 0 ? <span>{fresh} of them new</span> : null
+                      })()}
+                    </p>
+                  )}
                 </section>
-              ))}
+                )
+              })}
             </div>
 
             {activeBudget === null && edition.videos && edition.videos.length > 0 && (

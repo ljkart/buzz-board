@@ -27,8 +27,13 @@ const asJson = (method: string, body: unknown): RequestInit => ({
  * Desks: each is one subject followed across Reddit, X, YouTube, Hacker News and news sites, with its own edition.
  * Adding one takes a sentence; Buzz Board drafts the rest, and the reader corrects it before anything is searched.
  */
-export function DesksEditor({ hasModel }: { hasModel: boolean }) {
+export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChange?: (desks: DeskInfo[]) => void }) {
   const [list, setList] = useState<DeskInfo[] | null>(null)
+  // The menu under the masthead shows the same desks, so it hears of every change made here.
+  useEffect(() => {
+    if (list) onChange?.(list)
+    // Only a change to the list should be passed on.
+  }, [list]) // eslint-disable-line react-hooks/exhaustive-deps
   const [subject, setSubject] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState<'draft' | 'create' | null>(null)
@@ -109,7 +114,7 @@ export function DesksEditor({ hasModel }: { hasModel: boolean }) {
       if (!response.ok || !body.desks) throw new Error(body.error ?? 'The name could not be saved.')
       setList(body.desks)
       setRenaming(null)
-      setMessage({ kind: 'ok', text: `${desk.name} is now called ${name}. Reload the page to see it in the menu.` })
+      setMessage({ kind: 'ok', text: `${desk.name} is now called ${name}.` })
     } catch (error) {
       setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'The name could not be saved.' })
     }
