@@ -756,11 +756,57 @@ const next: Edition = {
   sections: today.sections.map((section) => ({ ...section, stories: section.stories.map(patchStory) })),
 }
 
+// A desk for the demo: the day's AI stories as a desk would show them, with how widely each is discussed.
+const DESK_SHAPE: Record<string, { section: string; pulse: number; places: { name: string; count: number }[] }> = {
+  'agent-benchmarks': { section: 'research', pulse: 5, places: [{ name: 'Reddit', count: 14 }, { name: 'X', count: 11 }, { name: 'Hacker News', count: 6 }, { name: 'YouTube', count: 3 }] },
+  'lumen-self-review': { section: 'tools', pulse: 4, places: [{ name: 'X', count: 9 }, { name: 'Reddit', count: 7 }, { name: 'Hacker News', count: 4 }] },
+  'voice-cloning': { section: 'tools', pulse: 4, places: [{ name: 'YouTube', count: 6 }, { name: 'Reddit', count: 5 }, { name: 'X', count: 4 }] },
+  'vector-db-thread': { section: 'tools', pulse: 2, places: [{ name: 'Hacker News', count: 5 }, { name: 'X', count: 2 }] },
+  'sqlite-again': { section: 'tools', pulse: 2, places: [{ name: 'Hacker News', count: 7 }] },
+  'small-models-papers': { section: 'research', pulse: 3, places: [{ name: 'Reddit', count: 6 }, { name: 'X', count: 5 }] },
+  'chip-export-rules': { section: 'policy', pulse: 3, places: [{ name: 'News sites', count: 8 }, { name: 'X', count: 3 }] },
+}
+const onDesk = (id: string): Story => ({ ...ai.find((story) => story.id === id)!, ...DESK_SHAPE[id] })
+
+export const DEMO_DESK: DeskInfo = {
+  id: 'ai',
+  name: 'AI',
+  about: 'New models, tools and research in AI.',
+  topics: ['AI model releases', 'AI coding agents', 'AI research papers'],
+  limit: 10,
+  hour: 6,
+  sections: [],
+  updatedAt: at('06:00'),
+  error: null,
+}
+
+const demoDesk: Edition = {
+  desk: { id: 'ai', name: 'AI', days: 1 },
+  updatedAt: at('06:00'),
+  nextRefreshAt: `2026-12-08T06:00:00`,
+  defaultLastReadAt: at('05:00'),
+  postCount: 138,
+  // For a desk this counts the platforms searched.
+  peopleCount: 5,
+  lead: onDesk('agent-benchmarks'),
+  secondaries: [onDesk('lumen-self-review'), onDesk('voice-cloning')],
+  sections: [
+    { id: 'tools', name: 'Releases & tools', shortName: 'Tools', stories: [onDesk('vector-db-thread'), onDesk('sqlite-again')] },
+    { id: 'research', name: 'Research', shortName: 'Research', stories: [onDesk('small-models-papers')] },
+    { id: 'policy', name: 'Policy', shortName: 'Policy', stories: [onDesk('chip-export-rules')] },
+  ],
+  more: [
+    { headline: 'An open speech model reaches real-time on a laptop', summary: 'Early tests put it within reach of hosted services for English.' },
+    { headline: 'Two labs publish the prompts behind their coding agents', summary: 'Readers are comparing how each handles long tasks.' },
+    { headline: 'A university drops its ban on AI tools in coursework', summary: 'Assessment moves to oral exams and supervised writing.' },
+  ],
+}
+
 // ?demo=next previews the 09:10 edition. The real app will simply receive the next edition.
 export const isNextEdition = new URLSearchParams(window.location.search).get('demo') === 'next'
 
 /** The edition on screen. It starts as the demo and is replaced at startup when the local server has a real one. */
-export let edition: Edition = isNextEdition ? next : today
+export let edition: Edition = isNextEdition ? next : new URLSearchParams(window.location.search).get('desk') === 'ai' ? demoDesk : today
 
 /** 'demo': invented stories. 'live': from your timeline. 'empty': the server is running but has no edition yet. */
 export let source: 'demo' | 'live' | 'empty' = 'demo'
@@ -786,8 +832,8 @@ export interface DeskInfo {
 /** The desk this page shows, from ?desk=<id>. Null means the X timeline. */
 export const deskId = new URLSearchParams(window.location.search).get('desk')
 
-/** The reader's desks, for the switcher. Empty in the demo. */
-export let desks: DeskInfo[] = []
+/** The reader's desks, for the switcher. The demo has one, so desks can be seen before anything is connected. */
+export let desks: DeskInfo[] = [DEMO_DESK]
 
 export function setDesks(list: DeskInfo[]) {
   desks = list
@@ -795,6 +841,8 @@ export function setDesks(list: DeskInfo[]) {
 
 export function setLiveEdition(live: Edition | null, isSignedOut: boolean) {
   source = live ? 'live' : 'empty'
+  // The server answered, so the demo's desk has no place here even when the list of desks did not load.
+  if (desks[0] === DEMO_DESK) desks = []
   signedOut = isSignedOut
   if (live) edition = live
 }

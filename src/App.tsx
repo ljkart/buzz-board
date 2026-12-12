@@ -616,7 +616,7 @@ export default function App() {
           <span>
             {isEmpty
               ? 'First edition in progress'
-              : `${source === 'demo' ? 'Demo edition · ' : ON_DESK ? `${DESK_NAME} desk · ` : ''}Updated ${clock(edition.updatedAt)}`}
+              : `${source === 'demo' ? 'Demo edition · ' : ''}${ON_DESK ? `${DESK_NAME} desk · ` : ''}Updated ${clock(edition.updatedAt)}`}
           </span>
           <div className="masthead__tools">
             <button
@@ -711,7 +711,7 @@ export default function App() {
         )}
       </header>
 
-      {source !== 'demo' && desks.length > 0 && (
+      {desks.length > 0 && (
         <nav className="desks" aria-label="Desks">
           <a href="./" aria-current={ON_DESK ? undefined : 'page'}>
             My timeline
