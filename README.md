@@ -171,6 +171,9 @@ Open **Settings** from the account menu at the top right.
 
 Settings shows an estimated price per edition for each model.
 
+With OpenRouter you can also pick a backup model. It is asked only when the first model fails or is rate
+limited, which free models often are. A free first model with a cheap paid backup costs nothing on most days.
+
 ## Commands
 
 | Command | What it does |

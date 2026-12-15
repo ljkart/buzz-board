@@ -3,6 +3,7 @@ import { SECTION_SHORT, TIMELINE_STORIES } from '../src/data/types.ts'
 import { fetchArticle, isArticleLink, siteOf } from './articles.ts'
 import { INTERVAL_MINUTES, MAX_ARTICLES, WINDOW_HOURS, localIso, writerSettings } from './config.ts'
 import type { Post } from './db.ts'
+import { nextModel, type Try } from './plan.ts'
 import { getArticle, getThread, latestEdition, postsSeenSince, postsSince, saveArticle, setMeta } from './db.ts'
 import { cancelled, checkCancelled, setPhase } from './progress.ts'
 import { pulseLevel } from './pulse.ts'
@@ -94,31 +95,36 @@ export async function buildEdition(now = new Date(), given?: Given, whole = fals
   let fellBack: string | null = null
   let drafts: Draft[] = []
   let summariser: Edition['summariser'] = 'basic'
+  let usedModel = settings.model
   if (settings.writer !== 'basic') {
     checkCancelled()
-    setPhase('writing', settings.model)
-    const write = () =>
+    const write = (model: string) =>
       settings.writer === 'claude'
-        ? writeWithClaude(posts, previous, settings.model, settings.anthropicKey, brief)
+        ? writeWithClaude(posts, previous, model, settings.anthropicKey, brief)
         : settings.writer === 'openrouter'
-          ? writeWithOpenRouter(posts, previous, settings.model, settings.openrouterKey, brief)
-          : writeWithLocal(posts, previous, settings.model, settings.ollamaUrl, brief)
-    // Models fail now and then for no lasting reason, so one failure gets a second try before giving up.
-    for (const attempt of [1, 2]) {
+          ? writeWithOpenRouter(posts, previous, model, settings.openrouterKey, brief)
+          : writeWithLocal(posts, previous, model, settings.ollamaUrl, brief)
+    // The chosen model gets two tries, then the backup model one, before the posts are grouped without a model.
+    const backup = settings.writer === 'openrouter' ? settings.backupModel : ''
+    const tries: Try[] = []
+    for (let model = nextModel(tries, settings.model, backup); model !== null; model = nextModel(tries, settings.model, backup)) {
+      setPhase('writing', model)
       try {
-        drafts = await write()
+        drafts = await write(model)
         if (drafts.length === 0) throw new Error('The model returned no stories.')
         summariser = settings.writer
+        usedModel = model
         fellBack = null
+        if (model !== settings.model) console.log(`Written by the backup model, ${model}.`)
         break
       } catch (error) {
         // A cancelled run publishes nothing; it does not fall back to basic grouping.
         checkCancelled()
+        drafts = []
         const message = error instanceof Error ? error.message : String(error)
-        console.error(`Writing with ${settings.model} failed (try ${attempt} of 2): ${message}`)
-        fellBack = `${settings.model}: ${message}`.slice(0, 300)
-        // A missing key or model will not fix itself on a second try.
-        if (/No .* (key|model)|rejected the key|no credit/i.test(message)) break
+        console.error(`Writing with ${model} failed: ${message}`)
+        tries.push({ model, error: message })
+        fellBack = tries.map((t) => `${t.model}: ${t.error}`).filter((line, n, all) => all.indexOf(line) === n).join(' · ').slice(0, 300)
       }
     }
     if (fellBack) setMeta(noteKey, fellBack)
@@ -328,7 +334,7 @@ export async function buildEdition(now = new Date(), given?: Given, whole = fals
       .filter((section) => section.stories.length > 0 || [lead, ...secondaries].some((s) => s.section === section.id)),
     summariser,
     unwritten: fellBack ?? undefined,
-    model: summariser === 'basic' ? undefined : settings.model,
+    model: summariser === 'basic' ? undefined : usedModel,
   }
 }
 
