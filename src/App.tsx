@@ -599,14 +599,32 @@ export default function App() {
   const isEmpty = demo === 'empty' || source === 'empty'
   const isSignedOut = demo === 'signed-out' || accountSignedOut
   const [searching, setSearching] = useState(false)
-  const searchDeskNow = () => {
+  // What the server is making right now: a desk's name, 'timeline', null when idle, undefined until it has answered.
+  const [making, setMaking] = useState<string | null | undefined>(undefined)
+  const makingThis = making !== null && making !== undefined && making === (ON_DESK ? DESK_NAME : 'timeline')
+  const makingOther = making !== null && making !== undefined && !makingThis
+  const searchDeskNow = async () => {
     if (deskId === null) return
     setSearching(true)
-    void fetch(`/api/desks/${encodeURIComponent(deskId)}/refresh`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    }).catch(() => undefined)
+    try {
+      const response = await fetch(`/api/desks/${encodeURIComponent(deskId)}/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        throw new Error(body.error ?? 'The search could not be started.')
+      }
+      setMaking(DESK_NAME)
+      notify(`Searching for ${DESK_NAME} now. Progress is shown at the top of the page.`)
+    } catch (error) {
+      notify(error instanceof Error && !/fetch/i.test(error.message) ? error.message : 'The local server did not answer.', {
+        kind: 'error',
+      })
+    } finally {
+      setSearching(false)
+    }
   }
 
   const viewTabs = (className: string) => (
@@ -655,7 +673,9 @@ export default function App() {
         <div className="masthead__edition">
           <span>
             {isEmpty
-              ? 'First edition in progress'
+              ? makingThis
+                ? 'First edition in progress'
+                : 'No edition yet'
               : `${source === 'demo' ? 'Demo edition · ' : ''}${ON_DESK ? `${DESK_NAME} desk · ` : ''}Updated ${clock(edition.updatedAt)}`}
           </span>
           <div className="masthead__tools">
@@ -767,6 +787,7 @@ export default function App() {
       {source !== 'demo' && (
         <EditionProgress
           desk={deskId}
+          onMaking={setMaking}
           onFinished={(updatedAt) => {
             if (!updatedAt) return
             if (source === 'empty') window.location.reload()
@@ -794,7 +815,7 @@ export default function App() {
             type="button"
             className="text-button"
             onClick={() => {
-              if (ON_DESK) return searchDeskNow()
+              if (ON_DESK) return void searchDeskNow()
               void fetch('/api/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(
                 () => undefined,
               )
@@ -816,16 +837,33 @@ export default function App() {
         <main className="empty">
           {ON_DESK ? (
             <>
-              <h2 className="empty__title">The first {DESK_NAME} edition is being put together.</h2>
+              <h2 className="empty__title">
+                {makingThis
+                  ? `The first ${DESK_NAME} edition is being put together.`
+                  : `There is no ${DESK_NAME} edition yet.`}
+              </h2>
               <p className="empty__text">
-                {DESK?.error ??
-                  'Buzz Board searches Reddit, X, YouTube, Hacker News and news sites for this desk, then writes the stories. It takes a few minutes, and the edition appears here by itself.'}
+                {makingThis
+                  ? 'Buzz Board is searching Reddit, X, YouTube, Hacker News and news sites for this desk, then writes the stories. The line at the top of the page shows each step. It takes a few minutes, and the edition appears here by itself.'
+                  : makingOther
+                    ? `Buzz Board is making ${making === 'timeline' ? 'your timeline’s edition' : `the ${making} edition`} right now, one at a time. Search for this desk when that is done.`
+                    : (DESK?.error ??
+                      `Nothing is being made for this desk right now.${
+                        DESK ? ` Its edition is made once a day, by ${String(DESK.hour).padStart(2, '0')}:00.` : ''
+                      } Search now to make it straight away; it takes a few minutes.`)}
               </p>
-              <p>
-                <button type="button" className="button" disabled={searching} onClick={searchDeskNow}>
-                  {searching ? 'Searching…' : 'Search now'}
-                </button>
-              </p>
+              {!makingThis && (
+                <p>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={searching || makingOther}
+                    onClick={() => void searchDeskNow()}
+                  >
+                    {searching ? 'Starting…' : 'Search now'}
+                  </button>
+                </p>
+              )}
             </>
           ) : needsAccount ? (
             <>
@@ -842,9 +880,13 @@ export default function App() {
             </>
           ) : (
             <>
-          <h2 className="empty__title">Your first edition is being put together.</h2>
+          <h2 className="empty__title">
+            {makingThis || making === undefined ? 'Your first edition is being put together.' : 'There is no edition yet.'}
+          </h2>
           <p className="empty__text">
-            {source === 'empty'
+            {!makingThis && making !== undefined
+              ? 'Nothing is being made right now. Buzz Board reads your timeline every hour, and the first edition appears here by itself.'
+              : source === 'empty'
               ? 'Buzz Board is reading your timeline now. The first edition appears here by itself in a few minutes, and a new one arrives every hour after that.'
               : `Buzz Board is reading your timeline now. It needs about an hour of posts to group them into stories, so the first edition will be ready at ${clock(edition.nextRefreshAt)}. After that, a new one arrives every 30 minutes.`}
           </p>
