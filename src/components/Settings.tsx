@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeskInfo } from '../data/edition'
 import { when } from '../lib/when.ts'
+import { say } from '../lib/notify'
 import { source } from '../data/edition'
 import { DesksEditor } from './DesksEditor'
 import { SectionsEditor } from './SectionsEditor'
@@ -337,7 +338,7 @@ export function Settings({
         setSaved(loaded)
         setWriter(loaded.writer)
       })
-      .catch(() => setMessage({ kind: 'error', text: 'The local server did not answer. Is “npm run serve” running?' }))
+      .catch(() => say(setMessage, { kind: 'error', text: 'The local server did not answer. Is “npm run serve” running?' }))
   }, [offline])
 
   useEffect(() => {
@@ -355,10 +356,10 @@ export function Settings({
     try {
       const next = await api<Saved>('/api/settings', asJson('PUT', body))
       setSaved(next)
-      setMessage({ kind: 'ok', text: done })
+      say(setMessage, { kind: 'ok', text: done })
       return next
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Saving failed.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'Saving failed.' })
       return null
     }
   }
@@ -407,9 +408,9 @@ export function Settings({
   const writeNow = async () => {
     try {
       await api('/api/publish', asJson('POST', {}))
-      setMessage({ kind: 'ok', text: 'Started. Progress is shown at the top of the page.' })
+      say(setMessage, { kind: 'ok', text: 'Started. Progress is shown at the top of the page.' })
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Could not start.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'Could not start.' })
     }
   }
 

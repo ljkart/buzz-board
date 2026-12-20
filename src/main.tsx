@@ -1,6 +1,7 @@
 import { Component, StrictMode } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { NoticeLine } from './components/Notice'
 import '@fontsource-variable/archivo/wdth.css'
 import '@fontsource-variable/faustina/wght.css'
 import './index.css'
@@ -64,5 +65,6 @@ createRoot(document.getElementById('root')!).render(
     <Failsafe>
       <App />
     </Failsafe>
+    <NoticeLine />
   </StrictMode>,
 )

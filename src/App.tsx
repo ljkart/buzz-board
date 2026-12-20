@@ -9,6 +9,7 @@ import { Watch } from './components/Watch'
 import { allStories, deskId, desks, edition, isNextEdition, signedOut, source } from './data/edition'
 import type { Story as StoryData, Video } from './data/edition'
 import { pickForBudget, totalMinutes } from './lib/budget'
+import { notify } from './lib/notify'
 import { store } from './lib/storage'
 import { mayLeave } from './lib/unsaved'
 import { clock, longDate, relativeTime, shortDate } from './lib/time'
@@ -338,23 +339,30 @@ export default function App() {
     [everyStory],
   )
 
+  // An Undo pressed later must act on the lists as they are then, not as they were when the notice appeared.
+  const latest = useRef<{ toggleFollow: (id: string, quiet?: boolean) => void; toggleSaved: (id: string, quiet?: boolean) => void } | null>(
+    null,
+  )
+
   const toggleFollow = useCallback(
-    (id: string) => {
+    (id: string, quiet = false) => {
       const story = everyStory.find((s) => s.id === id) ?? savedCopies[id]
-      setFollowing((current) => {
-        const next = { ...current }
-        if (next[id]) delete next[id]
-        else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
-        else return current
-        store.set(FOLLOWING_KEY, JSON.stringify(next))
-        return next
-      })
+      const was = following[id]
+      if (!was && !story) return
+      const next = { ...following }
+      if (was) delete next[id]
+      else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
+      store.set(FOLLOWING_KEY, JSON.stringify(next))
+      setFollowing(next)
+      if (quiet) return
+      const undo = { label: 'Undo', run: () => latest.current?.toggleFollow(id, true) }
+      notify(was ? 'No longer following this story.' : 'Following. Its updates appear under Following.', { action: undo })
     },
-    [everyStory, savedCopies],
+    [everyStory, savedCopies, following],
   )
 
   const toggleSaved = useCallback(
-    (id: string) => {
+    (id: string, quiet = false) => {
       const saving = !saved.includes(id)
       const next = saving ? [id, ...saved] : saved.filter((s) => s !== id)
       store.set(SAVED_KEY, JSON.stringify(next))
@@ -368,9 +376,15 @@ export default function App() {
       if (!saving && !beingRead) delete copies[id]
       storeSavedCopies(copies)
       setSavedCopies(copies)
+      if (quiet) return
+      const undo = { label: 'Undo', run: () => latest.current?.toggleSaved(id, true) }
+      notify(saving ? 'Saved. It is kept under Saved.' : 'Removed from Saved.', { action: undo })
     },
     [saved, savedCopies, everyStory, readerIds],
   )
+  useEffect(() => {
+    latest.current = { toggleFollow, toggleSaved }
+  }, [toggleFollow, toggleSaved])
 
   useEffect(() => {
     const onChange = () => setSystemIsDark(systemDark.matches)
@@ -474,11 +488,11 @@ export default function App() {
     store.set(WATCHED_KEY, JSON.stringify(next.slice(-300)))
   }
   const toggleSavedVideo = (video: Video) => {
-    const next = savedVideos.some((other) => other.id === video.id)
-      ? savedVideos.filter((other) => other.id !== video.id)
-      : [video, ...savedVideos]
+    const had = savedVideos.some((other) => other.id === video.id)
+    const next = had ? savedVideos.filter((other) => other.id !== video.id) : [video, ...savedVideos]
     setSavedVideos(next)
     store.set(SAVED_VIDEOS_KEY, JSON.stringify(next))
+    notify(had ? 'Video removed from Saved.' : 'Video saved. It is kept under Saved.')
   }
   const savedVideoIds = savedVideos.map((video) => video.id)
   const toggleWatched = (id: string) =>
@@ -756,7 +770,10 @@ export default function App() {
           onFinished={(updatedAt) => {
             if (!updatedAt) return
             if (source === 'empty') window.location.reload()
-            else if (updatedAt > edition.updatedAt) setNewerEdition(true)
+            else if (updatedAt > edition.updatedAt) {
+              setNewerEdition(true)
+              notify('A new edition is ready.', { action: { label: 'Show it', run: () => window.location.reload() } })
+            }
           }}
         />
       )}
