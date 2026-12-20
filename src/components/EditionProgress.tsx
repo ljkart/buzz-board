@@ -34,7 +34,10 @@ function elapsed(startedAt: string | null, now: number): string {
 export function EditionProgress({
   desk,
   onFinished,
+  onMaking,
 }: {
+  /** Told what the server is making: a desk's name, 'timeline', or null when it is idle. */
+  onMaking?: (making: string | null) => void
   /** The desk this page shows, so "finished" reports that desk's edition. Null for the timeline. */
   desk: string | null
   onFinished: (updatedAt: string | null) => void
@@ -46,9 +49,11 @@ export function EditionProgress({
   const wasBusy = useRef(false)
   const stoppingRef = useRef(false)
   const finished = useRef(onFinished)
+  const makingNow = useRef(onMaking)
   useEffect(() => {
     finished.current = onFinished
-  }, [onFinished])
+    makingNow.current = onMaking
+  }, [onFinished, onMaking])
 
   const busy = Boolean(status?.progress && status.progress.phase !== 'idle')
 
@@ -73,6 +78,7 @@ export function EditionProgress({
           finished.current(next.updatedAt)
         }
         if (isBusy) setNote(null)
+        makingNow.current?.(isBusy ? (next.progress?.desk ?? 'timeline') : null)
         wasBusy.current = isBusy
         setStatus(next)
         setNow(Date.now())

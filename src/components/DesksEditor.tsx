@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { DeskInfo } from '../data/edition'
 import { shortDate } from '../lib/time'
+import { say } from '../lib/notify'
 
 interface Draft {
   name: string
@@ -46,7 +47,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
     fetch('/api/desks')
       .then((response) => response.json())
       .then((body: { desks: DeskInfo[] }) => setList(body.desks))
-      .catch(() => setMessage({ kind: 'error', text: 'The desks could not be loaded.' }))
+      .catch(() => say(setMessage, { kind: 'error', text: 'The desks could not be loaded.' }))
   }, [])
 
   const makeDraft = async (about: string) => {
@@ -64,7 +65,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
       if (!body.draft) throw new Error(body.error ?? 'The desk could not be drafted.')
       setDraft({ ...body.draft, topics: body.draft.topics.join('\n'), limit: 10, hour: 6 })
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be drafted.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be drafted.' })
     } finally {
       setBusy(null)
     }
@@ -86,7 +87,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
       setDraft(null)
       setSubject('')
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be created.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be created.' })
     } finally {
       setBusy(null)
     }
@@ -101,7 +102,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
       setList(body.desks)
       setAdded(null)
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be removed.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'The desk could not be removed.' })
     }
   }
 
@@ -114,9 +115,9 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
       if (!response.ok || !body.desks) throw new Error(body.error ?? 'The name could not be saved.')
       setList(body.desks)
       setRenaming(null)
-      setMessage({ kind: 'ok', text: `${desk.name} is now called ${name}.` })
+      say(setMessage, { kind: 'ok', text: `${desk.name} is now called ${name}.` })
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'The name could not be saved.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'The name could not be saved.' })
     }
   }
 
@@ -126,16 +127,17 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
       const body = (await response.json()) as { desks?: DeskInfo[]; error?: string }
       if (!response.ok || !body.desks) throw new Error(body.error ?? 'That could not be saved.')
       setList(body.desks)
-      setMessage({ kind: 'ok', text: `Saved. ${desk.name} uses it from its next edition.` })
+      say(setMessage, { kind: 'ok', text: `Saved. ${desk.name} uses it from its next edition.` })
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'That could not be saved.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'That could not be saved.' })
     }
   }
 
   const searchNow = async (desk: DeskInfo) => {
     const response = await fetch(`/api/desks/${encodeURIComponent(desk.id)}/refresh`, asJson('POST', {})).catch(() => null)
     const body = response ? ((await response.json()) as { error?: string }) : { error: 'The server did not answer.' }
-    setMessage(
+    say(
+      setMessage,
       response?.ok
         ? { kind: 'ok', text: `Searching for ${desk.name} now. Its new edition is ready in a few minutes.` }
         : { kind: 'error', text: body.error ?? 'The search could not be started.' },

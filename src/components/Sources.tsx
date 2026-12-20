@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { notify } from '../lib/notify'
 import { when } from '../lib/when.ts'
 
 type State = 'working' | 'ready' | 'empty' | 'failing' | 'off'
@@ -206,6 +207,11 @@ export function Sources({ timeline }: { timeline: ReactNode }) {
     })
     return () => window.clearTimeout(timer)
   }, [answer])
+
+  // A finished action is also said in the notice line, which is seen wherever the page is scrolled.
+  useEffect(() => {
+    if (message && message.kind !== 'wait') notify(message.text, { kind: message.kind })
+  }, [message])
 
   const toggle = (id: string) => {
     setOpen((now) => (now === id ? null : id))

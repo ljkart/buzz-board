@@ -1,9 +1,15 @@
 # Buzz Board
 
-Your X timeline as a magazine. Buzz Board reads the timeline you already follow, groups posts into stories, and
-lays them out with headlines, summaries and sections, so you can catch up and stop instead of scrolling.
+**Stop chasing your feeds. Read them like a magazine.**
 
-It runs on your own computer. There is no hosted service and no account with Buzz Board.
+You follow good things in too many places: X, Reddit, YouTube, Hacker News, the news. Keeping up means opening
+each one and scrolling until you lose an hour.
+
+Buzz Board brings them to one page and edits them for you. A built-in AI writer groups everything about the same
+thing into one story, gives it a headline and a summary, and sorts it into the sections you asked for. You scan
+the front page, read what matters, and you are done.
+
+It runs on your own computer. No hosted service, no account, your own choice of AI.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 ![Node 24+](https://img.shields.io/badge/node-24%2B-black.svg)
@@ -55,20 +61,32 @@ Open http://localhost:5173. Without the local server running, the app shows a de
 and one demo desk, AI, beside it.
 When you want your own timeline, follow [Getting started](#getting-started).
 
-## What it does
+## What you get
 
-- **Stories, not posts.** Posts about the same thing become one story with a headline and summary. The source
-  posts are one click away.
-- **Read in place.** Linked articles and long threads open inside the story, formatted for reading.
-- **Your own sections.** Describe sections in plain words, turn them on or off, reorder them, and mute subjects
-  you never want to see. It can suggest sections from your own timeline.
-- **Finite.** Every edition has an end. It marks what is new since your last visit and hides what you have read.
-- **Time budget, saved stories, followed stories, quick read.** Small tools for getting through an edition.
-- **Desks.** A desk follows one subject of your choosing, such as AI or films, across Reddit, X, YouTube,
-  Hacker News and news sites. Each day it makes a fresh edition of what is new, limited to the number of stories
-  you set. See [Desks](#desks).
-- **Your choice of writer.** No model at all, a model on your own machine through Ollama, any model on
-  OpenRouter with your own key, or Claude.
+- **A front page, not a feed.** One lead story, clear secondaries and compact briefs, so the whole edition can
+  be scanned at a glance.
+- **Stories, not posts.** Twenty posts about the same event become one story with a headline and a summary. The
+  original posts sit one click underneath.
+- **Desks for the subjects you care about.** Name a subject, such as AI, films or Formula 1, and its desk gathers
+  what is new each day from Reddit, X, YouTube, Hacker News and news sites, capped at the number of stories you
+  set. See [Desks](#desks).
+- **Your X timeline, edited.** The accounts you already follow, turned into an edition every hour.
+- **Written the way you want.** Describe your sections in plain words, reorder them, and mute subjects you never
+  want to see. It can suggest sections from your own reading.
+- **Read in place.** Linked articles and long threads open inside the story, set for reading.
+- **An edition that ends.** It marks what is new since your last visit, hides what you have read, and has a
+  visible last page.
+- **Tools for a busy day.** A time budget (2 minutes, 5 minutes, or all of it), quick read, saved stories, and
+  followed stories that tell you when there is an update.
+- **Laptop and phone layouts, light and dark.** The phone layout is its own composition, not a shrunken desktop.
+
+### Your computer, your AI
+
+- **Runs locally.** Posts, editions and settings stay in a folder on your machine.
+- **Pick the writer.** No AI at all (free, simple grouping), a model on your own computer through Ollama, any
+  model on OpenRouter with your own key, or Claude. See [Choosing who writes the stories](#choosing-who-writes-the-stories).
+- **A backup writer.** With OpenRouter, a second model writes the edition when the first is busy or fails.
+- **You see the cost.** Settings shows an estimated price per edition for every model.
 
 ## Before you use it
 
@@ -170,6 +188,9 @@ Open **Settings** from the account menu at the top right.
 | Claude | Paid | Anthropic | Uses your key, or the sign-in from `ant auth login`. |
 
 Settings shows an estimated price per edition for each model.
+
+With OpenRouter you can also pick a backup model. It is asked only when the first model fails or is rate
+limited, which free models often are. A free first model with a cheap paid backup costs nothing on most days.
 
 ## Commands
 

@@ -307,8 +307,9 @@ const EDITION_TOKENS = { input: 20_000, output: 18_000 }
 
 /** Good fits for this job, best value first. Only those OpenRouter still lists are shown. */
 const SUGGESTED: [id: string, why: string][] = [
+  ['meta/muse-ember-1.1:free', 'Free for now. The best free writer in our trial'],
+  ['nvidia/nemotron-3.5-super-vl:free', 'Free. Good summaries, fewer stories, slower'],
   ['openrouter/free', 'Free. Picks any free model for you, so quality varies'],
-  ['google/gemma-4-26b-a4b-it:free', 'Free, with daily limits'],
   ['deepseek/deepseek-v4.1-flash', 'Very cheap, large context'],
   ['google/gemini-3.1-flash-lite', 'Cheap and fast'],
   ['anthropic/claude-haiku-5.5', 'Cheap, careful with facts'],
@@ -436,6 +437,7 @@ function publicSettings() {
   return {
     writer: settings.writer,
     model: settings.model,
+    backupModel: settings.backupModel,
     openrouterKey: hint(settings.openrouterKey),
     anthropicKey: hint(settings.anthropicKey),
     writerError: getMeta('writerError') || null,
@@ -705,6 +707,8 @@ function serve() {
           change.writer = writer
           change.model = typeof body.model === 'string' && body.model ? body.model.slice(0, 200) : DEFAULT_MODEL[writer]
         }
+        // An empty string means no backup model.
+        if (typeof body.backupModel === 'string') change.backupModel = body.backupModel.trim().slice(0, 200)
         // A key is replaced only when a new one is typed; an empty string removes it.
         if (typeof body.openrouterKey === 'string') change.openrouterKey = body.openrouterKey.trim().slice(0, 300)
         if (typeof body.anthropicKey === 'string') change.anthropicKey = body.anthropicKey.trim().slice(0, 300)
