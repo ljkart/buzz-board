@@ -30,7 +30,7 @@ import { buildEdition, threadCandidates } from './edition.ts'
 import { research } from './research.ts'
 import { redditUsername } from './reddit.ts'
 import { checkingNow, recordRun, saveKeys, setSourceOn, sourcesOn, sourceStatuses, testSources } from './sources.ts'
-import { draftDesk, suggestSections } from './write.ts'
+import { draftDesk, explainSimply, suggestSections } from './write.ts'
 import { Cancelled, begin, cancel, finish, progress } from './progress.ts'
 
 let running = false
@@ -696,6 +696,34 @@ function serve() {
           send(response, 200, { sections: await suggestSections(posts) })
         } catch (error) {
           send(response, 200, { sections: [], error: error instanceof Error ? error.message : 'The model did not answer.' })
+        }
+      } else if (route === 'POST /api/explain') {
+        // One short request to the chosen model, about the one story the reader has open.
+        const body = await readBody(request)
+        const text = (value: unknown, limit: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : '')
+        const list = (value: unknown, most: number, limit: number) =>
+          (Array.isArray(value) ? value : []).map((item) => text(item, limit)).filter(Boolean).slice(0, most)
+        const story = {
+          headline: text(body.headline, 300),
+          summary: text(body.summary, 1500),
+          why: text(body.why, 800),
+          detail: text(body.detail, 3000),
+          points: list(body.points, 8, 300),
+          posts: list(body.posts, 8, 500),
+          article: text(body.article, 4000),
+        }
+        if (!story.headline || !story.summary) return send(response, 400, { error: 'There is no story to explain.' })
+        if (writerSettings().writer === 'basic') {
+          return send(response, 409, { error: 'Explaining needs a model. Choose one in Settings, under Writer.' })
+        }
+        try {
+          send(response, 200, { explanation: await explainSimply(story) })
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : ''
+          console.error('A story could not be explained:', reason)
+          // A model's own parsing errors mean nothing to a reader.
+          const plain = /needs a model|rate limited|key|OpenRouter answered|Ollama answered|declined|no explanation/i.test(reason)
+          send(response, 502, { error: plain ? reason : 'The model did not give a usable answer. Try again.' })
         }
       } else if (route === 'GET /api/settings') {
         send(response, 200, publicSettings())

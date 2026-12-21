@@ -2,9 +2,10 @@ import { Bookmark, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, TouchEvent } from 'react'
 import type { Story } from '../data/edition'
-import { postUrl, sectionName } from '../data/edition'
+import { postUrl, sectionName, source } from '../data/edition'
 import { readingTime } from '../lib/budget'
 import { clock, relativeTime } from '../lib/time'
+import { ExplainSimply } from './ExplainSimply'
 import { Plate } from './Plate'
 import { FollowRow, Timeline } from './StoryExtras'
 
@@ -270,6 +271,9 @@ export function QuickRead({
             {shownTab === 'story' && (
               <>
                 <p className="quick__summary">{story.summary}</p>
+
+                {/* The demo edition has no server, so nothing could write the plain version. */}
+                {source !== 'demo' && <ExplainSimply story={story} key={`${story.id}@${story.writtenAt ?? story.updatedAt}`} />}
 
                 {story.image?.src && <Plate credit={story.image.credit} src={story.image.src} />}
 

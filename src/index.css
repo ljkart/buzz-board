@@ -4130,3 +4130,97 @@ html:has(.quick[open]) {
     display: none;
   }
 }
+
+/* ---------- A story in plain words, on request ---------- */
+
+.plain {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 65ch;
+}
+
+.plain__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-md);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+}
+
+.plain__ask .text-button:disabled {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.plain__state {
+  color: var(--ink-soft);
+}
+
+.plain__problem {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--ink);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.plain__text {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  background: var(--paper-deep);
+}
+
+.plain__text > .label {
+  margin: 0;
+}
+
+.plain__what {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.plain__terms {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.plain__terms > div {
+  display: grid;
+  gap: var(--space-2xs) var(--space-md);
+  padding-block: var(--space-xs);
+  border-bottom: 1px solid var(--hairline);
+  line-height: 1.4;
+}
+
+.plain__terms dt {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.plain__terms dd {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .plain__terms > div {
+    grid-template-columns: 11rem 1fr;
+  }
+}
+
+.plain__why {
+  line-height: 1.5;
+}
+
+@media print {
+  .plain__ask {
+    display: none;
+  }
+}

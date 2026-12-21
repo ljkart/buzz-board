@@ -74,6 +74,8 @@ When you want your own timeline, follow [Getting started](#getting-started).
 - **Written the way you want.** Describe your sections in plain words, reorder them, and mute subjects you never
   want to see. It can suggest sections from your own reading.
 - **Read in place.** Linked articles and long threads open inside the story, set for reading.
+- **Explain simply.** One click on an open story gives a plain version: what happened, the terms a newcomer
+  would not know, and why people care. Written when you ask, by the model you chose.
 - **An edition that ends.** It marks what is new since your last visit, hides what you have read, and has a
   visible last page.
 - **Tools for a busy day.** A time budget (2 minutes, 5 minutes, or all of it), quick read, saved stories, and
