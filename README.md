@@ -149,6 +149,21 @@ there ends the X session in Buzz Board's own Chrome profile; your everyday Chrom
 
 By default the **For you** tab is read. Settings → Sources → X timeline → Manage switches to **Following**.
 
+### As a desktop app
+
+One command instead of two terminals:
+
+```bash
+npm run desktop
+```
+
+It builds the app and opens it in its own window, with the local server running inside it. Closing the window
+keeps Buzz Board in the menu bar, so editions keep being made; **Quit** there ends it. The menu bar icon can
+also open it at login, and a notification says when a new edition is ready.
+
+This is an early shell: it runs from the project folder, and there is no installer yet. Stop `npm run serve`
+before you open it, since both use the same port and the same data.
+
 ## Desks
 
 A desk is a daily edition about one subject, made from sources beyond your timeline.
@@ -200,6 +215,7 @@ limited, which free models often are. A free first model with a cheap paid backu
 | --- | --- |
 | `npm run serve` | Runs the local server: collects every hour and serves the app's data |
 | `npm run dev` | Runs the app |
+| `npm run desktop` | Builds the app and opens it as a desktop app, with the server inside |
 | `npm run login` | Opens the X sign-in window from the terminal |
 | `npm run collect` | Collects once and writes an edition |
 | `npm run publish-edition` | Writes the whole day's edition again from posts already collected |
@@ -217,6 +233,7 @@ Environment variables, all optional:
 | --- | --- | --- |
 | `BUZZ_BOARD_HOME` | `~/.buzz-board` | Where data, settings and the Chrome profile live |
 | `BUZZ_BOARD_PORT` | `8791` | Port of the local server |
+| `BUZZ_BOARD_STATIC` | not set | Folder of built pages for the server to hand out; the desktop app sets it |
 | `BUZZ_BOARD_INTERVAL` | `60` | Minutes between editions (15 at the least) |
 | `BUZZ_BOARD_CHROME` | found automatically | Path to Chrome, if it is not in a usual place |
 | `BUZZ_BOARD_LAST30DAYS` | `~/.claude/skills/last30days` | Folder of the last30days skill that desks search with |

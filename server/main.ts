@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { sendPage, servesPages } from './static.ts'
 import { browserBusy, collect, connect, connectReddit, endBackgroundChrome, redditSignedIn, signOut, signOutReddit } from './collector.ts'
 import type { Account } from './collector.ts'
 import {
@@ -489,6 +490,11 @@ function serve() {
         contentType: request.headers['content-type'],
       })
       if (refused) return send(response, refused.status, { error: refused.error })
+
+      // The desktop app has no Vite in front of it, so the built pages come from here too.
+      if (servesPages && request.method === 'GET' && url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
+        return void (await sendPage(url.pathname, response))
+      }
 
       const signedOut = getMeta('signedOut') === '1'
       const route = `${request.method} ${url.pathname}`
