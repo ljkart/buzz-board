@@ -3997,3 +3997,247 @@ html:has(.quick[open]) {
     min-height: 2.75rem;
   }
 }
+
+/* ---------- The notice line: what an action just did ---------- */
+
+.said {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 max(var(--space-md), env(safe-area-inset-right)) max(var(--space-md), env(safe-area-inset-bottom))
+    max(var(--space-md), env(safe-area-inset-left));
+  /* Only the line itself takes clicks; the page beside it stays usable. */
+  pointer-events: none;
+}
+
+.said__line {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  max-width: min(40rem, 100%);
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.said__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.said__label {
+  flex: none;
+  padding: 0.2em 0.5em;
+  background: var(--mark);
+  color: var(--mark-ink);
+  font-stretch: 85%;
+  font-size: var(--text-xs);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.said__action,
+.said__close {
+  flex: none;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.said__action {
+  padding: var(--space-xs) var(--space-2xs);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.said__close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  opacity: 0.75;
+}
+
+.said__action:focus-visible,
+.said__close:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .said__action:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  .said__close:hover {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .said__action {
+    padding-block: var(--space-sm);
+  }
+
+  .said__close {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* On a phone the line sits above the bottom bar, never over it. */
+@media (max-width: 47.99rem) {
+  .said {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-sm);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .said__line {
+    animation: said-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes said-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (forced-colors: active) {
+  .said__line {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media print {
+  .said {
+    display: none;
+  }
+}
+
+/* ---------- A story in plain words, on request ---------- */
+
+.reader-tabs {
+  align-items: center;
+}
+
+.reader-tabs__set {
+  display: flex;
+  gap: inherit;
+}
+
+/* The one marked control in the reader: the highlighter, until the story has been explained. */
+.reader-tabs .plain__button {
+  margin: 0 0 var(--space-xs) auto;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.reader-tabs .plain__button[data-fresh] {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--mark-ink);
+}
+
+.reader-tabs .plain__button:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.reader-tabs .plain__button:disabled {
+  cursor: default;
+}
+
+@media (max-width: 30rem) {
+  .reader-tabs {
+    gap: var(--space-md);
+  }
+}
+
+.plain__problem {
+  max-width: 65ch;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--ink);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.plain__text {
+  max-width: 65ch;
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  background: var(--paper-deep);
+}
+
+.plain__text > .label {
+  margin: 0;
+}
+
+.plain__what {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.plain__terms {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.plain__terms > div {
+  display: grid;
+  gap: var(--space-2xs) var(--space-md);
+  padding-block: var(--space-xs);
+  border-bottom: 1px solid var(--hairline);
+  line-height: 1.4;
+}
+
+.plain__terms dt {
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.plain__terms dd {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .plain__terms > div {
+    grid-template-columns: 11rem 1fr;
+  }
+}
+
+.plain__why {
+  line-height: 1.5;
+}
+
+@media print {
+  .plain__button {
+    display: none;
+  }
+}

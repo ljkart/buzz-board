@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { setUnsaved } from '../lib/unsaved'
+import { say } from '../lib/notify'
 import { useEffect, useState } from 'react'
 
 interface Section {
@@ -47,7 +48,7 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
         setSections(reader.sections)
         setMute(reader.mute.join('\n'))
       })
-      .catch(() => setMessage({ kind: 'error', text: 'The sections could not be loaded.' }))
+      .catch(() => say(setMessage, { kind: 'error', text: 'The sections could not be loaded.' }))
   }, [])
 
   if (!sections) {
@@ -79,7 +80,7 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
 
   const save = async () => {
     if (own.some((section) => !section.name.trim())) {
-      setMessage({ kind: 'error', text: 'Give every section a name, or remove the empty one.' })
+      say(setMessage, { kind: 'error', text: 'Give every section a name, or remove the empty one.' })
       return
     }
     try {
@@ -96,9 +97,9 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
       setSections(reader.sections)
       setMute(reader.mute.join('\n'))
       setDirty(false)
-      setMessage({ kind: 'ok', text: 'Saved. It applies from the next edition.' })
+      say(setMessage, { kind: 'ok', text: 'Saved. It applies from the next edition.' })
     } catch {
-      setMessage({ kind: 'error', text: 'The sections could not be saved.' })
+      say(setMessage, { kind: 'error', text: 'The sections could not be saved.' })
     }
   }
 
@@ -110,9 +111,9 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
       const response = await fetch('/api/sections/suggest', asJson('POST', {}))
       const body = (await response.json()) as { sections: { name: string; about: string }[]; error?: string }
       if (body.sections.length > 0) setSuggested(body.sections)
-      else setMessage({ kind: 'error', text: body.error ?? 'The model had no suggestions.' })
+      else say(setMessage, { kind: 'error', text: body.error ?? 'The model had no suggestions.' })
     } catch {
-      setMessage({ kind: 'error', text: 'The suggestions could not be loaded.' })
+      say(setMessage, { kind: 'error', text: 'The suggestions could not be loaded.' })
     } finally {
       setSuggesting(false)
     }

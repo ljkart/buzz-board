@@ -2,9 +2,10 @@ import { Bookmark, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, TouchEvent } from 'react'
 import type { Story } from '../data/edition'
-import { postUrl, sectionName } from '../data/edition'
+import { postUrl, sectionName, source } from '../data/edition'
 import { readingTime } from '../lib/budget'
 import { clock, relativeTime } from '../lib/time'
+import { ExplainSimply } from './ExplainSimply'
 import { Plate } from './Plate'
 import { FollowRow, Timeline } from './StoryExtras'
 
@@ -251,21 +252,35 @@ export function QuickRead({
               {story.headline}
             </h2>
 
-            <div className="reader-tabs" role="group" aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}>
-              {tabs.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  aria-pressed={shownTab === item.id}
-                  onClick={() => {
-                    setTabChoice({ id: story.id, tab: item.id })
-                    scrollRef.current?.scrollTo({ top: 0 })
-                  }}
+            {(() => {
+              const tabSet = (
+                <div
+                  className="reader-tabs__set"
+                  role="group"
+                  aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+                  {tabs.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-pressed={shownTab === item.id}
+                      onClick={() => {
+                        setTabChoice({ id: story.id, tab: item.id })
+                        scrollRef.current?.scrollTo({ top: 0 })
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )
+              // The demo edition has no server, so nothing could write the plain version.
+              return source === 'demo' ? (
+                <div className="reader-tabs">{tabSet}</div>
+              ) : (
+                <ExplainSimply story={story} tabs={tabSet} key={`${story.id}@${story.writtenAt ?? story.updatedAt}`} />
+              )
+            })()}
 
             {shownTab === 'story' && (
               <>
