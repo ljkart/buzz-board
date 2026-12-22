@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { notify } from '../lib/notify'
 
 interface Status {
   updatedAt: string | null
@@ -34,7 +35,10 @@ function elapsed(startedAt: string | null, now: number): string {
 export function EditionProgress({
   desk,
   onFinished,
+  onMaking,
 }: {
+  /** Told what the server is making: a desk's name, 'timeline', or null when it is idle. */
+  onMaking?: (making: string | null) => void
   /** The desk this page shows, so "finished" reports that desk's edition. Null for the timeline. */
   desk: string | null
   onFinished: (updatedAt: string | null) => void
@@ -46,9 +50,11 @@ export function EditionProgress({
   const wasBusy = useRef(false)
   const stoppingRef = useRef(false)
   const finished = useRef(onFinished)
+  const makingNow = useRef(onMaking)
   useEffect(() => {
     finished.current = onFinished
-  }, [onFinished])
+    makingNow.current = onMaking
+  }, [onFinished, onMaking])
 
   const busy = Boolean(status?.progress && status.progress.phase !== 'idle')
 
@@ -73,6 +79,7 @@ export function EditionProgress({
           finished.current(next.updatedAt)
         }
         if (isBusy) setNote(null)
+        makingNow.current?.(isBusy ? (next.progress?.desk ?? 'timeline') : null)
         wasBusy.current = isBusy
         setStatus(next)
         setNow(Date.now())
@@ -92,11 +99,18 @@ export function EditionProgress({
   const cancel = async () => {
     stoppingRef.current = true
     setStopping(true)
-    await fetch('/api/cancel', {
+    const stopped = await fetch('/api/cancel', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
-    }).catch(() => undefined)
+    })
+      .then((response) => response.ok)
+      .catch(() => false)
+    if (stopped) return
+    // The line must not stay on "Stopping…" with no way to try again.
+    stoppingRef.current = false
+    setStopping(false)
+    notify('The edition could not be cancelled. Try again.', { kind: 'error' })
   }
 
   if (!busy || !status?.progress) {
@@ -113,7 +127,7 @@ export function EditionProgress({
   const { phase, detail, startedAt, desk: making } = status.progress
   const step = STEPS.indexOf(phase as (typeof STEPS)[number])
   return (
-    <p className="progress" role="status">
+    <p className="progress">
       <span className="progress__label">{making ? `New ${making} edition` : 'New edition'}</span>
       <span className="progress__steps" aria-hidden="true">
         {STEPS.map((name, i) => (
@@ -121,9 +135,15 @@ export function EditionProgress({
         ))}
       </span>
       <span className="progress__text">
-        {stopping ? 'Stopping…' : making && phase === 'collecting' ? 'Searching the platforms' : PHASES[phase as keyof typeof PHASES]}
+        {/* Only the step is announced. The clock changes every two seconds and would be read out each time. */}
+        <span role="status">
+          {stopping ? 'Stopping…' : making && phase === 'collecting' ? 'Searching the platforms' : PHASES[phase as keyof typeof PHASES]}
+        </span>
         {!stopping && detail && <span className="progress__detail"> · {detail}</span>}
-        <span className="progress__detail"> · {elapsed(startedAt, now)}</span>
+        <span className="progress__detail" aria-hidden="true">
+          {' '}
+          · {elapsed(startedAt, now)}
+        </span>
       </span>
       {!stopping && (
         <button type="button" className="text-button" onClick={() => void cancel()}>
