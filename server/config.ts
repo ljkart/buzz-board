@@ -37,6 +37,8 @@ export interface WriterSettings {
   writer: Writer
   /** A model id for the chosen writer: an Ollama model name, an OpenRouter id, or a Claude id. */
   model: string
+  /** OpenRouter only: a second model, asked when the first fails or is busy. Empty for none. */
+  backupModel: string
   ollamaUrl: string
   /** Your own keys. They stay in the settings file on this computer and are sent only to their own provider. */
   openrouterKey: string
@@ -87,6 +89,7 @@ export function writerSettings(): WriterSettings {
   return {
     writer,
     model: process.env.BUZZ_BOARD_MODEL ?? (saved.writer === writer && saved.model ? saved.model : DEFAULT_MODEL[writer]),
+    backupModel: typeof saved.backupModel === 'string' ? saved.backupModel : '',
     ollamaUrl: saved.ollamaUrl ?? 'http://127.0.0.1:11434',
     openrouterKey: saved.openrouterKey ?? process.env.OPENROUTER_API_KEY ?? '',
     anthropicKey: saved.anthropicKey ?? '',

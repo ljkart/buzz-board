@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { ConfirmButton } from './ConfirmButton'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { DeskInfo } from '../data/edition'
 import { when } from '../lib/when.ts'
+import { say } from '../lib/notify'
 import { source } from '../data/edition'
 import { DesksEditor } from './DesksEditor'
 import { SectionsEditor } from './SectionsEditor'
@@ -11,6 +13,8 @@ type Writer = 'basic' | 'local' | 'openrouter' | 'claude'
 interface Saved {
   writer: Writer
   model: string
+  /** OpenRouter only: the model asked when the first one fails. Empty for none. */
+  backupModel: string
   /** Last four characters of a saved key, or null. The key itself never reaches the page. */
   openrouterKey: string | null
   anthropicKey: string | null
@@ -327,6 +331,9 @@ export function Settings({
   // The writer is chosen once and rarely changed, so its choices stay folded away until asked for.
   const [changing, setChanging] = useState(false)
   const offline = source === 'demo'
+  // The server stopped answering after the page loaded: one message for the whole page, with a way to try again.
+  const [unreachable, setUnreachable] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (offline) return
@@ -335,8 +342,8 @@ export function Settings({
         setSaved(loaded)
         setWriter(loaded.writer)
       })
-      .catch(() => setMessage({ kind: 'error', text: 'The local server did not answer. Is “npm run serve” running?' }))
-  }, [offline])
+      .catch(() => setUnreachable(true))
+  }, [offline, attempt])
 
   useEffect(() => {
     if (offline || writer === 'basic') return
@@ -353,10 +360,10 @@ export function Settings({
     try {
       const next = await api<Saved>('/api/settings', asJson('PUT', body))
       setSaved(next)
-      setMessage({ kind: 'ok', text: done })
+      say(setMessage, { kind: 'ok', text: done })
       return next
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Saving failed.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'Saving failed.' })
       return null
     }
   }
@@ -372,6 +379,12 @@ export function Settings({
 
   const chooseModel = (choice: ModelChoice) =>
     void put({ writer, model: choice.id }, `Now using ${choice.name}. It applies from the next edition.`)
+
+  const chooseBackup = (id: string) =>
+    void put(
+      { backupModel: id },
+      id ? 'Backup model saved. It is asked only when the first model fails.' : 'No backup model. A failed edition is grouped without a model.',
+    )
 
   const checkKey = async () => {
     setKeyCheck(null)
@@ -399,9 +412,9 @@ export function Settings({
   const writeNow = async () => {
     try {
       await api('/api/publish', asJson('POST', {}))
-      setMessage({ kind: 'ok', text: 'Started. Progress is shown at the top of the page.' })
+      say(setMessage, { kind: 'ok', text: 'Started. Progress is shown at the top of the page.' })
     } catch (error) {
-      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Could not start.' })
+      say(setMessage, { kind: 'error', text: error instanceof Error ? error.message : 'Could not start.' })
     }
   }
 
@@ -430,6 +443,10 @@ export function Settings({
         }`
     : ''
   const needsKey = writer === 'openrouter' && saved !== null && !saved.openrouterKey
+  const nameOf = (id: string) => (models?.writer === 'openrouter' && models.list.find((m) => m.id === id)?.name) || id
+  const backup = saved?.writer === 'openrouter' && saved.backupModel !== saved.model ? saved.backupModel : ''
+  // The suggested models, and whichever one is saved, so the choice never vanishes from its own list.
+  const backupChoices = list.filter((m) => m.id !== inUse && (m.suggested || m.id === backup))
 
   const keyField = (
     which: 'openrouterKey' | 'anthropicKey',
@@ -474,9 +491,7 @@ export function Settings({
                 Check key
               </button>
             )}
-            <button type="button" className="text-button" onClick={() => void removeKey(which)}>
-              Remove key
-            </button>
+            <ConfirmButton label="Remove key" confirm="Yes, remove the key" cancel="Keep it" onConfirm={() => void removeKey(which)} />
           </p>
         )}
         {which === 'openrouterKey' && keyCheck && (
@@ -510,8 +525,31 @@ export function Settings({
             then reload this page.
           </p>
         </div>
+      ) : unreachable ? (
+        <div className="saved__empty" role="alert">
+          <p className="saved__empty-title">The local server did not answer.</p>
+          <p className="saved__empty-text">
+            Settings are kept by the server on this computer. Check that <code>npm run serve</code> is still running in
+            the project folder, then try again. Nothing you saved is lost.
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setUnreachable(false)
+              setAttempt(attempt + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
       ) : (
-        <>
+        <Fragment key={attempt}>
+          {!saved && (
+            <p className="settings__help" role="status">
+              Loading your settings…
+            </p>
+          )}
           <nav className="settings__jump" aria-label="Settings sections">
             <a href="#sources-title">Sources</a>
             <a href="#desks-title">Desks</a>
@@ -527,7 +565,8 @@ export function Settings({
               <p className="settings__help">What turns the posts into headlines and summaries.</p>
               {saved && (
                 <p className="settings__inuse">
-                  {inUseName}{' '}
+                  {inUseName}
+                  {backup && `, then ${nameOf(backup)} if that fails`}{' '}
                   <button type="button" className="text-button" aria-expanded={changing} onClick={() => setChanging(!changing)}>
                     {changing ? 'Done' : 'Change'}
                   </button>
@@ -644,6 +683,31 @@ export function Settings({
               </div>
             )}
 
+            {changing && writer === 'openrouter' && saved?.writer === 'openrouter' && inUse && loaded && (
+              <div className="settings__group">
+                <label className="settings__legend" htmlFor="backup-model">
+                  Step 3 · Backup model
+                </label>
+                <p className="settings__help">
+                  Asked only when the first model fails or is busy, so the edition is still written. If the first model
+                  is free, a cheap paid one here costs nothing on most days.
+                </p>
+                <select
+                  id="backup-model"
+                  className="settings__input settings__select"
+                  value={backup}
+                  onChange={(event) => chooseBackup(event.target.value)}
+                >
+                  <option value="">None: group the posts without a model</option>
+                  {backupChoices.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {[choice.name, choice.suggested, choice.note].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {saved?.writerError && !message && (
               <p className="settings__message" data-kind="error">
                 The last edition fell back to basic grouping. {saved.writerError}
@@ -661,7 +725,7 @@ export function Settings({
               </button>
             </p>
           </div>
-        </>
+        </Fragment>
       )}
     </main>
   )
