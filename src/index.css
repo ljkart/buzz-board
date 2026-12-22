@@ -353,6 +353,8 @@ mark.new {
   margin-top: var(--space-sm);
   margin-left: -0.03em;
   padding-bottom: 0.08em;
+  /* The name is one line at every width. Beside it, the status wraps instead. */
+  white-space: nowrap;
 }
 
 .nameplate__mark {
@@ -4351,4 +4353,23 @@ html {
 /* Inside the reader the line sits above the reader's own controls. */
 .quick .said {
   bottom: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
+/* ---------- Masthead: the name keeps its line, so the tools beside it give way ---------- */
+
+.budget__options button,
+.budget__label {
+  white-space: nowrap;
+}
+
+/* Between a phone and a laptop there is little room beside the name: the label goes, and the count may drop a line. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .budget {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .budget__label {
+    display: none;
+  }
 }
