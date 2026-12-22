@@ -4133,32 +4133,48 @@ html:has(.quick[open]) {
 
 /* ---------- A story in plain words, on request ---------- */
 
-.plain {
-  display: grid;
-  gap: var(--space-sm);
-  max-width: 65ch;
+.reader-tabs {
+  align-items: center;
 }
 
-.plain__ask {
+.reader-tabs__set {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-xs) var(--space-md);
-  font-family: var(--font-display);
-  font-stretch: 92%;
-  font-size: 0.875rem;
+  gap: inherit;
 }
 
-.plain__ask .text-button:disabled {
-  color: var(--ink-soft);
+/* The one marked control in the reader: the highlighter, until the story has been explained. */
+.reader-tabs .plain__button {
+  margin: 0 0 var(--space-xs) auto;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.reader-tabs .plain__button[data-fresh] {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--mark-ink);
+}
+
+.reader-tabs .plain__button:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.reader-tabs .plain__button:disabled {
   cursor: default;
 }
 
-.plain__state {
-  color: var(--ink-soft);
+@media (max-width: 30rem) {
+  .reader-tabs {
+    gap: var(--space-md);
+  }
 }
 
 .plain__problem {
+  max-width: 65ch;
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--ink);
   font-family: var(--font-display);
@@ -4168,6 +4184,7 @@ html:has(.quick[open]) {
 }
 
 .plain__text {
+  max-width: 65ch;
   display: grid;
   gap: var(--space-md);
   padding: var(--space-md) var(--space-lg) var(--space-lg);
@@ -4220,7 +4237,7 @@ html:has(.quick[open]) {
 }
 
 @media print {
-  .plain__ask {
+  .plain__button {
     display: none;
   }
 }

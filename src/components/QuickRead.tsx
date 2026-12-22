@@ -252,28 +252,39 @@ export function QuickRead({
               {story.headline}
             </h2>
 
-            <div className="reader-tabs" role="group" aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}>
-              {tabs.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  aria-pressed={shownTab === item.id}
-                  onClick={() => {
-                    setTabChoice({ id: story.id, tab: item.id })
-                    scrollRef.current?.scrollTo({ top: 0 })
-                  }}
+            {(() => {
+              const tabSet = (
+                <div
+                  className="reader-tabs__set"
+                  role="group"
+                  aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+                  {tabs.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-pressed={shownTab === item.id}
+                      onClick={() => {
+                        setTabChoice({ id: story.id, tab: item.id })
+                        scrollRef.current?.scrollTo({ top: 0 })
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )
+              // The demo edition has no server, so nothing could write the plain version.
+              return source === 'demo' ? (
+                <div className="reader-tabs">{tabSet}</div>
+              ) : (
+                <ExplainSimply story={story} tabs={tabSet} key={`${story.id}@${story.writtenAt ?? story.updatedAt}`} />
+              )
+            })()}
 
             {shownTab === 'story' && (
               <>
                 <p className="quick__summary">{story.summary}</p>
-
-                {/* The demo edition has no server, so nothing could write the plain version. */}
-                {source !== 'demo' && <ExplainSimply story={story} key={`${story.id}@${story.writtenAt ?? story.updatedAt}`} />}
 
                 {story.image?.src && <Plate credit={story.image.credit} src={story.image.src} />}
 

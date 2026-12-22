@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Story } from '../data/edition'
 import { store } from '../lib/storage'
 
@@ -45,8 +46,10 @@ function material(story: Story) {
 /**
  * One story explained in plain words, on request: what happened, the terms a newcomer would not know, and why
  * people care. Written by the chosen model when asked, never ahead of time.
+ *
+ * It draws the reader's tab row with its button at the right end, and the explanation directly under the row.
  */
-export function ExplainSimply({ story }: { story: Story }) {
+export function ExplainSimply({ story, tabs }: { story: Story; tabs: ReactNode }) {
   const key = keyOf(story)
   const [explanation, setExplanation] = useState<Explanation | null>(() => loadKept()[key] ?? null)
   const [open, setOpen] = useState(false)
@@ -83,15 +86,25 @@ export function ExplainSimply({ story }: { story: Story }) {
   }
 
   return (
-    <div className="plain">
-      <p className="plain__ask">
-        <button type="button" className="text-button" aria-expanded={open} disabled={busy} onClick={press}>
-          {open ? 'Hide the plain version' : 'Explain simply'}
+    <>
+      <div className="reader-tabs">
+        {tabs}
+        {/* Marked until this story has been explained; after that it is an ordinary control. */}
+        <button
+          type="button"
+          className="plain__button"
+          data-fresh={explanation ? undefined : ''}
+          aria-expanded={open}
+          aria-busy={busy}
+          disabled={busy}
+          onClick={press}
+        >
+          {busy ? 'Writing…' : open ? 'Hide plain version' : explanation ? 'Plain version' : 'Explain simply'}
         </button>
-        <span className="plain__state" role="status">
-          {busy ? 'Writing a plain version…' : ''}
-        </span>
-      </p>
+      </div>
+      <span className="visually-hidden" role="status">
+        {busy ? 'Writing a plain version.' : ''}
+      </span>
 
       {problem && (
         <p className="plain__problem" role="alert">
@@ -121,6 +134,6 @@ export function ExplainSimply({ story }: { story: Story }) {
           )}
         </section>
       )}
-    </div>
+    </>
   )
 }
