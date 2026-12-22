@@ -18,7 +18,13 @@
       // Apply a saved light/dark choice before first paint. Without one, the page follows the system setting.
       try {
         var theme = localStorage.getItem('buzzboard:theme')
-        if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.style.colorScheme = theme
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+            meta.removeAttribute('media')
+            meta.content = theme === 'dark' ? '#12110c' : '#f8f6ee'
+          })
+        }
       } catch (e) {}
     </script>
     <title>Buzz Board</title>

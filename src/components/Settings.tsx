@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { ConfirmButton } from './ConfirmButton'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { DeskInfo } from '../data/edition'
 import { when } from '../lib/when.ts'
 import { say } from '../lib/notify'
@@ -330,6 +331,9 @@ export function Settings({
   // The writer is chosen once and rarely changed, so its choices stay folded away until asked for.
   const [changing, setChanging] = useState(false)
   const offline = source === 'demo'
+  // The server stopped answering after the page loaded: one message for the whole page, with a way to try again.
+  const [unreachable, setUnreachable] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (offline) return
@@ -338,8 +342,8 @@ export function Settings({
         setSaved(loaded)
         setWriter(loaded.writer)
       })
-      .catch(() => say(setMessage, { kind: 'error', text: 'The local server did not answer. Is “npm run serve” running?' }))
-  }, [offline])
+      .catch(() => setUnreachable(true))
+  }, [offline, attempt])
 
   useEffect(() => {
     if (offline || writer === 'basic') return
@@ -487,9 +491,7 @@ export function Settings({
                 Check key
               </button>
             )}
-            <button type="button" className="text-button" onClick={() => void removeKey(which)}>
-              Remove key
-            </button>
+            <ConfirmButton label="Remove key" confirm="Yes, remove the key" cancel="Keep it" onConfirm={() => void removeKey(which)} />
           </p>
         )}
         {which === 'openrouterKey' && keyCheck && (
@@ -523,8 +525,31 @@ export function Settings({
             then reload this page.
           </p>
         </div>
+      ) : unreachable ? (
+        <div className="saved__empty" role="alert">
+          <p className="saved__empty-title">The local server did not answer.</p>
+          <p className="saved__empty-text">
+            Settings are kept by the server on this computer. Check that <code>npm run serve</code> is still running in
+            the project folder, then try again. Nothing you saved is lost.
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setUnreachable(false)
+              setAttempt(attempt + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
       ) : (
-        <>
+        <Fragment key={attempt}>
+          {!saved && (
+            <p className="settings__help" role="status">
+              Loading your settings…
+            </p>
+          )}
           <nav className="settings__jump" aria-label="Settings sections">
             <a href="#sources-title">Sources</a>
             <a href="#desks-title">Desks</a>
@@ -700,7 +725,7 @@ export function Settings({
               </button>
             </p>
           </div>
-        </>
+        </Fragment>
       )}
     </main>
   )

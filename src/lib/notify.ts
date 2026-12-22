@@ -50,3 +50,26 @@ export function say(keep: (message: Said | null) => void, message: Said) {
   keep(message.kind === 'error' ? message : null)
   notify(message.text, { kind: message.kind })
 }
+
+// ---------- Where the notice line is drawn ----------
+
+// A modal dialog makes the rest of the page inert and covers it, so while one is open the line is drawn inside it.
+let host: HTMLElement | null = null
+const hostListeners = new Set<() => void>()
+
+/** Called by a modal dialog when it opens (with itself) and when it closes (with null). */
+export function setNoticeHost(next: HTMLElement | null) {
+  if (host === next) return
+  host = next
+  hostListeners.forEach((listener) => listener())
+}
+
+export function useNoticeHost(): HTMLElement | null {
+  return useSyncExternalStore(
+    (listener) => {
+      hostListeners.add(listener)
+      return () => hostListeners.delete(listener)
+    },
+    () => host,
+  )
+}

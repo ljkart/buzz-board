@@ -72,7 +72,7 @@ export function ExplainSimply({ story, tabs }: { story: Story; tabs: ReactNode }
       setOpen(true)
     } catch (error) {
       setProblem(
-        error instanceof Error && !/fetch|network/i.test(error.message) ? error.message : 'The local server did not answer.',
+        error instanceof Error && !/fetch|load failed|network/i.test(error.message) ? error.message : 'The local server did not answer.',
       )
     } finally {
       setBusy(false)

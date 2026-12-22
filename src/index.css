@@ -48,6 +48,8 @@ html {
   -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
   scrollbar-color: var(--hairline) transparent;
+  /* The page does not jump sideways when the reader hides its scrollbar. */
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1155,8 +1157,9 @@ mark.new {
 }
 
 /* Mark as read sits beside the bookmark. It is drawn with strokes, so pressed is ink, not a fill. */
+/* Far enough from the bookmark that the two 44px tap targets do not overlap. */
 .save--read {
-  right: 1.875rem;
+  right: 2.75rem;
   width: 1.125rem;
   color: var(--ink-soft);
 }
@@ -2338,8 +2341,13 @@ html:has(.quick[open]) {
   }
 
   .status {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     padding-block: var(--space-xs) var(--space-sm);
+  }
+
+  /* "New edition ready" takes its own line, so the rest never pushes the page sideways. */
+  .status__newer {
+    flex-basis: 100%;
   }
 
   .status .text-button {
@@ -2875,8 +2883,10 @@ html:has(.quick[open]) {
   cursor: pointer;
 }
 
-.models__row:hover {
-  background: var(--paper-deep);
+@media (hover: hover) {
+  .models__row:hover {
+    background: var(--paper-deep);
+  }
 }
 
 .models__row:focus-visible {
@@ -2965,8 +2975,15 @@ html:has(.quick[open]) {
   .budget__options button,
   .quick__filter button,
   .follow-row__button,
-  .settings .text-button {
+  .settings .text-button,
+  .reader-tabs button,
+  .desks-editor__daily select {
     min-height: 2.75rem;
+  }
+
+  /* Under 16px, iOS zooms the whole page when a field takes focus. */
+  .desks-editor__daily select {
+    font-size: 1rem;
   }
 }
 
@@ -3969,7 +3986,6 @@ html:has(.quick[open]) {
   padding-block: var(--space-2xs);
 }
 
-.settings__jump a:hover,
 .settings__jump a:focus-visible {
   color: var(--ink);
 }
@@ -4099,7 +4115,7 @@ html:has(.quick[open]) {
 }
 
 /* On a phone the line sits above the bottom bar, never over it. */
-@media (max-width: 47.99rem) {
+@media (max-width: 63.99rem) {
   .said {
     bottom: calc(3.5rem + env(safe-area-inset-bottom));
     padding-bottom: var(--space-sm);
@@ -4157,10 +4173,12 @@ html:has(.quick[open]) {
   color: var(--mark-ink);
 }
 
-.reader-tabs .plain__button:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+@media (hover: hover) {
+  .reader-tabs .plain__button:hover:not(:disabled) {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
 }
 
 .reader-tabs .plain__button:disabled {
@@ -4240,4 +4258,97 @@ html:has(.quick[open]) {
   .plain__button {
     display: none;
   }
+}
+
+/* ---------- Polish: reach, focus and states ---------- */
+
+/* The first stop for the keyboard: past the masthead and navigation, to the stories. */
+.skip-link {
+  position: absolute;
+  top: var(--space-sm);
+  left: var(--space-sm);
+  z-index: 20;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-stretch: 92%;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-300%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+  outline: 2px solid var(--paper);
+  outline-offset: -4px;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* A control reached with Tab is never left under the sticky strip or the bottom bar. */
+html {
+  scroll-padding-top: 3.5rem;
+}
+
+@media (max-width: 63.99rem) {
+  html {
+    scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* These strips scroll sideways, which clips a ring drawn outside the control. */
+.jump a:focus-visible,
+.jump button:focus-visible,
+.desks a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A control that cannot be used says so by how it looks, wherever it is. */
+.button:disabled,
+.text-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.status__live {
+  display: contents;
+}
+
+/* Tabs and segmented choices answer the pointer before they are pressed. */
+@media (hover: hover) {
+  .reader-tabs button:not([aria-pressed='true'], .plain__button):hover,
+  .views--inline button:not([aria-current]):hover,
+  .quick__filter button:not([aria-pressed='true']):hover,
+  .budget__options button:not([aria-pressed='true']):hover {
+    color: var(--ink);
+  }
+
+  .settings__jump a:hover {
+    color: var(--ink);
+  }
+
+  .icon-button:hover {
+    background: var(--paper-deep);
+  }
+}
+
+/* The reader's row wraps before its button can push the panel sideways. */
+.reader-tabs {
+  flex-wrap: wrap;
+}
+
+@media (pointer: coarse) {
+  .reader-tabs .plain__button {
+    min-height: 2.75rem;
+    margin-bottom: 0;
+  }
+}
+
+/* Inside the reader the line sits above the reader's own controls. */
+.quick .said {
+  bottom: calc(4.25rem + env(safe-area-inset-bottom));
 }

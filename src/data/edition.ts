@@ -811,6 +811,12 @@ export let edition: Edition = isNextEdition ? next : new URLSearchParams(window.
 /** 'demo': invented stories. 'live': from your timeline. 'empty': the server is running but has no edition yet. */
 export let source: 'demo' | 'live' | 'empty' = 'demo'
 
+/** The demo is on screen because the local server did not answer, not because it was asked for. */
+export let serverDown = false
+export function setServerDown() {
+  serverDown = true
+}
+
 /** X ended the collector's session. */
 export let signedOut = false
 

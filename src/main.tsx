@@ -5,7 +5,7 @@ import { NoticeLine } from './components/Notice'
 import '@fontsource-variable/archivo/wdth.css'
 import '@fontsource-variable/faustina/wght.css'
 import './index.css'
-import { deskId, setDesks, setLiveEdition } from './data/edition'
+import { deskId, setDesks, setLiveEdition, setServerDown } from './data/edition'
 import type { DeskInfo, Edition } from './data/edition'
 
 // Use the real edition when the local server is running. Without it, or with ?demo=…, the demo edition is shown.
@@ -25,11 +25,12 @@ async function loadEdition() {
       window.location.replace('./')
       return
     }
-    if (!response.ok) return
+    if (!response.ok) return setServerDown()
     const body = (await response.json()) as { edition: Edition | null; signedOut: boolean }
     setLiveEdition(body.edition, body.signedOut)
   } catch {
-    // No server: stay on the demo edition.
+    // No server: stay on the demo edition, and say why.
+    setServerDown()
   }
 }
 

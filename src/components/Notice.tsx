@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { dismissNotice, useNotice } from '../lib/notify'
+import { createPortal } from 'react-dom'
+import { dismissNotice, useNotice, useNoticeHost } from '../lib/notify'
 
 /** How long a notice stays, in milliseconds. A problem stays until dismissed. */
 const STAY = 5000
@@ -12,6 +13,7 @@ const STAY_WITH_ACTION = 8000
  */
 export function NoticeLine() {
   const notice = useNotice()
+  const host = useNoticeHost()
   const [held, setHeld] = useState(false)
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export function NoticeLine() {
     return () => window.clearTimeout(timer)
   }, [notice, held])
 
-  return (
+  const line = (
     // The region is always in the page, so a screen reader announces what appears in it.
     <div className="said" role="status" aria-live="polite" aria-atomic="true">
       {notice && (
@@ -64,4 +66,6 @@ export function NoticeLine() {
       )}
     </div>
   )
+  // With the reader open, the line is drawn inside it: outside, it would be covered and could not be pressed.
+  return host ? createPortal(line, host) : line
 }

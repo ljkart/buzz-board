@@ -1,3 +1,4 @@
+import { ConfirmButton } from './ConfirmButton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { notify } from '../lib/notify'
 import { when } from '../lib/when.ts'
@@ -328,9 +329,13 @@ export function Sources({ timeline }: { timeline: ReactNode }) {
                   <button type="button" className="text-button" disabled={waiting || signingIn !== null} onClick={() => void signIn(source, true)}>
                     Use another account
                   </button>
-                  <button type="button" className="text-button" disabled={waiting} onClick={() => void signOutOf(source)}>
-                    Sign out
-                  </button>
+                  <ConfirmButton
+                    label="Sign out"
+                    confirm={`Yes, sign out of ${source.name}`}
+                    cancel="Stay signed in"
+                    disabled={waiting}
+                    onConfirm={() => void signOutOf(source)}
+                  />
                 </>
               ) : (
                 <button type="button" className="button" disabled={waiting || signingIn !== null} onClick={() => void signIn(source)}>
@@ -351,7 +356,7 @@ export function Sources({ timeline }: { timeline: ReactNode }) {
               disabled={waiting}
               onClick={() => void save(source, { FROM_BROWSER: 'auto', AUTH_TOKEN: '', CT0: '' })}
             >
-              Use my browser’s X sign-in
+              Use your browser’s X sign-in
             </button>
           </p>
         )}
@@ -453,7 +458,13 @@ export function Sources({ timeline }: { timeline: ReactNode }) {
                 <span className="sources__state">Off</span>
                 <span className="sources__when">–</span>
                 <span className="sources__actions">
-                  <button type="button" className="text-button" disabled={busy} onClick={() => void turn(source, true)}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`Turn on ${source.name}`}
+                    disabled={busy}
+                    onClick={() => void turn(source, true)}
+                  >
                     Turn on
                   </button>
                 </span>
@@ -486,7 +497,13 @@ export function Sources({ timeline }: { timeline: ReactNode }) {
                 )}
               </span>
               <span className="sources__actions">
-                <button type="button" className="text-button" aria-expanded={isOpen} onClick={() => toggle(source.id)}>
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-label={`${isOpen ? 'Close' : source.state === 'off' ? 'Connect' : 'Manage'} ${source.name}`}
+                  aria-expanded={isOpen}
+                  onClick={() => toggle(source.id)}
+                >
                   {isOpen ? 'Close' : source.state === 'off' ? 'Connect' : 'Manage'}
                 </button>
               </span>

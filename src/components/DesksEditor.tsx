@@ -135,7 +135,9 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
 
   const searchNow = async (desk: DeskInfo) => {
     const response = await fetch(`/api/desks/${encodeURIComponent(desk.id)}/refresh`, asJson('POST', {})).catch(() => null)
-    const body = response ? ((await response.json()) as { error?: string }) : { error: 'The server did not answer.' }
+    const body = response
+      ? ((await response.json().catch(() => ({}))) as { error?: string })
+      : { error: 'The local server did not answer.' }
     say(
       setMessage,
       response?.ok
@@ -221,10 +223,15 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
                 </label>
               </p>
               <p className="desks-editor__tools">
-                <button type="button" className="text-button" onClick={() => void searchNow(desk)}>
+                <button type="button" className="text-button" aria-label={`Search now for ${desk.name}`} onClick={() => void searchNow(desk)}>
                   Search now
                 </button>
-                <button type="button" className="text-button" onClick={() => setRenaming({ id: desk.id, name: desk.name })}>
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-label={`Rename ${desk.name}`}
+                  onClick={() => setRenaming({ id: desk.id, name: desk.name })}
+                >
                   Rename
                 </button>
                 {removing === desk.id ? (
@@ -237,7 +244,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
                     </button>
                   </>
                 ) : (
-                  <button type="button" className="text-button" onClick={() => setRemoving(desk.id)}>
+                  <button type="button" className="text-button" aria-label={`Remove ${desk.name}`} onClick={() => setRemoving(desk.id)}>
                     Remove
                   </button>
                 )}
@@ -276,7 +283,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
               onChange={(event) => setSubject(event.target.value)}
             />
             <button type="submit" className="button" disabled={busy !== null || !subject.trim()}>
-              {busy === 'draft' ? 'Drafting…' : 'Draft my desk'}
+              {busy === 'draft' ? 'Drafting…' : 'Draft the desk'}
             </button>
           </div>
           <p className="desks-editor__suggest">
@@ -298,7 +305,7 @@ export function DesksEditor({ hasModel, onChange }: { hasModel: boolean; onChang
           </p>
           {!hasModel && (
             <p className="settings__help">
-              Without a model the draft is basic. Choose one under “Who writes the stories” for a better one.
+              Without a model the draft is basic. Choose one under Writer for a better one.
             </p>
           )}
         </form>

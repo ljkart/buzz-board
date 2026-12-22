@@ -31,6 +31,15 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
   const [sections, setSections] = useState<Section[] | null>(null)
   const [mute, setMute] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  // Reloading, closing the tab or following a desk link asks first too.
+  useEffect(() => {
+    if (!dirty) return
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [dirty])
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [suggesting, setSuggesting] = useState(false)
   const [suggested, setSuggested] = useState<{ name: string; about: string }[] | null>(null)
@@ -79,10 +88,15 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
     change([...own, { id: `new-${Date.now()}`, name: '', about: '', on: true }, ...(other ? [other] : [])])
 
   const save = async () => {
+    if (saving) return
     if (own.some((section) => !section.name.trim())) {
       say(setMessage, { kind: 'error', text: 'Give every section a name, or remove the empty one.' })
+      // The problem is at a field, so the reader is taken to it.
+      const empty = [...document.querySelectorAll<HTMLInputElement>('.sections__name')].find((field) => !field.value.trim())
+      empty?.focus()
       return
     }
+    setSaving(true)
     try {
       const response = await fetch(
         '/api/reader',
@@ -99,7 +113,9 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
       setDirty(false)
       say(setMessage, { kind: 'ok', text: 'Saved. It applies from the next edition.' })
     } catch {
-      say(setMessage, { kind: 'error', text: 'The sections could not be saved.' })
+      say(setMessage, { kind: 'error', text: 'The sections could not be saved. Check that the local server is running, then try again.' })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -221,7 +237,7 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
           Add a section
         </button>
         <button type="button" className="text-button" disabled={suggesting || !hasModel} onClick={() => void suggest()}>
-          {suggesting ? 'Reading your timeline…' : 'Suggest from my timeline'}
+          {suggesting ? 'Reading your timeline…' : 'Suggest from your timeline'}
         </button>
       </p>
       {!hasModel && (
@@ -243,7 +259,7 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
               Use these sections
             </button>
             <button type="button" className="text-button" onClick={() => setSuggested(null)}>
-              Keep mine
+              Keep these
             </button>
           </p>
         </div>
@@ -273,8 +289,8 @@ export function SectionsEditor({ hasModel }: { hasModel: boolean }) {
         </p>
       )}
       <p className="settings__actions">
-        <button type="button" className="button" disabled={!dirty} onClick={() => void save()}>
-          Save sections
+        <button type="button" className="button" disabled={!dirty || saving} onClick={() => void save()}>
+          {saving ? 'Saving…' : 'Save sections'}
         </button>
         {dirty && <span className="settings__help">Not saved yet.</span>}
       </p>
