@@ -34,7 +34,8 @@ if (!app.requestSingleInstanceLock()) {
 
 async function start() {
   app.setName('Buzz Board')
-  if (isMac && app.dock) {
+  // The installed app carries its own icon. Run from the project folder, it borrows the web one.
+  if (isMac && app.dock && !app.isPackaged) {
     const icon = nativeImage.createFromPath(path.join(root, 'public', 'icon-512.png'))
     if (!icon.isEmpty()) app.dock.setIcon(icon)
   }
@@ -42,7 +43,10 @@ async function start() {
   buildTray()
 
   if (!existsSync(path.join(root, 'dist', 'index.html'))) {
-    dialog.showErrorBox('Buzz Board has not been built', 'Run “npm run build” in the project folder, then open the app again.')
+    dialog.showErrorBox(
+      'Buzz Board has not been built',
+      app.isPackaged ? 'This copy of the app is incomplete. Install it again.' : 'Run “npm run build” in the project folder, then open the app again.',
+    )
     return app.quit()
   }
 

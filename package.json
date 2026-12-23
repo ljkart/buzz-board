@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "vite",
     "desktop": "npm run build && electron .",
+    "desktop:install": "npm run build && electron-builder --mac dmg",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
@@ -43,9 +44,23 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "build": {
+    "appId": "io.github.ljkart.buzzboard",
+    "productName": "Buzz Board",
+    "directories": { "output": "release" },
+    "files": ["desktop/**", "server/**", "src/data/types.ts", "dist/**", "package.json"],
+    "asar": false,
+    "mac": {
+      "category": "public.app-category.news",
+      "icon": "public/icon-512.png",
+      "identity": "-",
+      "target": "dmg"
+    }
   },
   "engines": {
     "node": ">=24"

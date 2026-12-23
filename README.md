@@ -161,8 +161,18 @@ It builds the app and opens it in its own window, with the local server running 
 keeps Buzz Board in the menu bar, so editions keep being made; **Quit** there ends it. The menu bar icon can
 also open it at login, and a notification says when a new edition is ready.
 
-This is an early shell: it runs from the project folder, and there is no installer yet. Stop `npm run serve`
-before you open it, since both use the same port and the same data.
+Stop `npm run serve` before you open it, since both use the same port and the same data.
+
+To install it on a Mac like any other app:
+
+```bash
+npm run desktop:install
+```
+
+That writes `release/Buzz Board-<version>-arm64.dmg` (or `-x64` on an Intel Mac). Open it and drag Buzz Board
+to Applications. The installer is not signed with an Apple Developer ID, so it opens without warnings on the
+Mac that built it, but macOS will block it on another Mac. Run the command again after changing the code,
+and replace the copy in Applications.
 
 ## Desks
 
@@ -216,6 +226,7 @@ limited, which free models often are. A free first model with a cheap paid backu
 | `npm run serve` | Runs the local server: collects every hour and serves the app's data |
 | `npm run dev` | Runs the app |
 | `npm run desktop` | Builds the app and opens it as a desktop app, with the server inside |
+| `npm run desktop:install` | Builds a Mac installer (`.dmg`) into `release/` |
 | `npm run login` | Opens the X sign-in window from the terminal |
 | `npm run collect` | Collects once and writes an edition |
 | `npm run publish-edition` | Writes the whole day's edition again from posts already collected |
