@@ -2,9 +2,11 @@ import { Bookmark, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode, TouchEvent } from 'react'
 import type { Story } from '../data/edition'
-import { postUrl, sectionName } from '../data/edition'
+import { postUrl, sectionName, source } from '../data/edition'
 import { readingTime } from '../lib/budget'
+import { setNoticeHost } from '../lib/notify'
 import { clock, relativeTime } from '../lib/time'
+import { ExplainSimply } from './ExplainSimply'
 import { Plate } from './Plate'
 import { FollowRow, Timeline } from './StoryExtras'
 
@@ -28,6 +30,8 @@ interface Props {
   onFollow: (id: string) => void
   onRead: (id: string) => void
   onExit: () => void
+  /** The story on screen changed. */
+  onStory?: (id: string) => void
   onShowSaved: () => void
 }
 
@@ -100,6 +104,7 @@ export function QuickRead({
   onFollow,
   onRead,
   onExit,
+  onStory,
   onShowSaved,
 }: Props) {
   const [direction, setDirection] = useState<'next' | 'back'>('next')
@@ -116,6 +121,10 @@ export function QuickRead({
   const index = Math.min(position.index, list.length)
   const atEnd = index >= list.length
   const story = atEnd ? null : list[index]
+  const storyId = story?.id
+  useEffect(() => {
+    if (storyId) onStory?.(storyId)
+  }, [storyId, onStory])
   const isSaved = story ? saved.includes(story.id) : false
 
   const go = useCallback(
@@ -147,6 +156,12 @@ export function QuickRead({
     if (!dialog || dialog.open) return
     dialog.showModal()
     headingRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  // While the reader is open, what an action did is said inside it. Outside, the line would be covered and inert.
+  useEffect(() => {
+    setNoticeHost(dialogRef.current)
+    return () => setNoticeHost(null)
   }, [])
 
   useEffect(() => {
@@ -251,21 +266,35 @@ export function QuickRead({
               {story.headline}
             </h2>
 
-            <div className="reader-tabs" role="group" aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}>
-              {tabs.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  aria-pressed={shownTab === item.id}
-                  onClick={() => {
-                    setTabChoice({ id: story.id, tab: item.id })
-                    scrollRef.current?.scrollTo({ top: 0 })
-                  }}
+            {(() => {
+              const tabSet = (
+                <div
+                  className="reader-tabs__set"
+                  role="group"
+                  aria-label={story?.places ? 'Show the story or its sources' : 'Show the story or its posts'}
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+                  {tabs.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-pressed={shownTab === item.id}
+                      onClick={() => {
+                        setTabChoice({ id: story.id, tab: item.id })
+                        scrollRef.current?.scrollTo({ top: 0 })
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )
+              // The demo edition has no server, so nothing could write the plain version.
+              return source === 'demo' ? (
+                <div className="reader-tabs">{tabSet}</div>
+              ) : (
+                <ExplainSimply story={story} tabs={tabSet} key={`${story.id}@${story.writtenAt ?? story.updatedAt}`} />
+              )
+            })()}
 
             {shownTab === 'story' && (
               <>
@@ -437,7 +466,7 @@ export function QuickRead({
               )}
               {saved.length > 0 && (
                 <button type="button" className="text-button" onClick={onShowSaved}>
-                  Open saved
+                  Open Saved
                 </button>
               )}
             </p>
@@ -464,7 +493,7 @@ export function QuickRead({
             </>
           ) : (
             <button type="button" className="quick__btn quick__btn--next quick__btn--wide" onClick={onExit}>
-              Back to the edition
+              Close the reader
             </button>
           )}
         </div>

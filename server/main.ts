@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { sendPage, servesPages } from './static.ts'
 import { browserBusy, collect, connect, connectReddit, endBackgroundChrome, redditSignedIn, signOut, signOutReddit } from './collector.ts'
 import type { Account } from './collector.ts'
 import {
@@ -30,7 +31,7 @@ import { buildEdition, threadCandidates } from './edition.ts'
 import { research } from './research.ts'
 import { redditUsername } from './reddit.ts'
 import { checkingNow, recordRun, saveKeys, setSourceOn, sourcesOn, sourceStatuses, testSources } from './sources.ts'
-import { draftDesk, suggestSections } from './write.ts'
+import { draftDesk, explainSimply, suggestSections } from './write.ts'
 import { Cancelled, begin, cancel, finish, progress } from './progress.ts'
 
 let running = false
@@ -307,8 +308,9 @@ const EDITION_TOKENS = { input: 20_000, output: 18_000 }
 
 /** Good fits for this job, best value first. Only those OpenRouter still lists are shown. */
 const SUGGESTED: [id: string, why: string][] = [
+  ['meta/muse-ember-1.1:free', 'Free for now. The best free writer in our trial'],
+  ['nvidia/nemotron-3.5-super-vl:free', 'Free. Good summaries, fewer stories, slower'],
   ['openrouter/free', 'Free. Picks any free model for you, so quality varies'],
-  ['google/gemma-4-26b-a4b-it:free', 'Free, with daily limits'],
   ['deepseek/deepseek-v4.1-flash', 'Very cheap, large context'],
   ['google/gemini-3.1-flash-lite', 'Cheap and fast'],
   ['anthropic/claude-haiku-5.5', 'Cheap, careful with facts'],
@@ -436,6 +438,7 @@ function publicSettings() {
   return {
     writer: settings.writer,
     model: settings.model,
+    backupModel: settings.backupModel,
     openrouterKey: hint(settings.openrouterKey),
     anthropicKey: hint(settings.anthropicKey),
     writerError: getMeta('writerError') || null,
@@ -487,6 +490,11 @@ function serve() {
         contentType: request.headers['content-type'],
       })
       if (refused) return send(response, refused.status, { error: refused.error })
+
+      // The desktop app has no Vite in front of it, so the built pages come from here too.
+      if (servesPages && request.method === 'GET' && url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
+        return void (await sendPage(url.pathname, response))
+      }
 
       const signedOut = getMeta('signedOut') === '1'
       const route = `${request.method} ${url.pathname}`
@@ -695,6 +703,34 @@ function serve() {
         } catch (error) {
           send(response, 200, { sections: [], error: error instanceof Error ? error.message : 'The model did not answer.' })
         }
+      } else if (route === 'POST /api/explain') {
+        // One short request to the chosen model, about the one story the reader has open.
+        const body = await readBody(request)
+        const text = (value: unknown, limit: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : '')
+        const list = (value: unknown, most: number, limit: number) =>
+          (Array.isArray(value) ? value : []).map((item) => text(item, limit)).filter(Boolean).slice(0, most)
+        const story = {
+          headline: text(body.headline, 300),
+          summary: text(body.summary, 1500),
+          why: text(body.why, 800),
+          detail: text(body.detail, 3000),
+          points: list(body.points, 8, 300),
+          posts: list(body.posts, 8, 500),
+          article: text(body.article, 4000),
+        }
+        if (!story.headline || !story.summary) return send(response, 400, { error: 'There is no story to explain.' })
+        if (writerSettings().writer === 'basic') {
+          return send(response, 409, { error: 'Explaining needs a model. Choose one in Settings, under Writer.' })
+        }
+        try {
+          send(response, 200, { explanation: await explainSimply(story) })
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : ''
+          console.error('A story could not be explained:', reason)
+          // A model's own parsing errors mean nothing to a reader.
+          const plain = /needs a model|rate limited|key|OpenRouter answered|Ollama answered|declined|no explanation/i.test(reason)
+          send(response, 502, { error: plain ? reason : 'The model did not give a usable answer. Try again.' })
+        }
       } else if (route === 'GET /api/settings') {
         send(response, 200, publicSettings())
       } else if (route === 'PUT /api/settings') {
@@ -705,6 +741,8 @@ function serve() {
           change.writer = writer
           change.model = typeof body.model === 'string' && body.model ? body.model.slice(0, 200) : DEFAULT_MODEL[writer]
         }
+        // An empty string means no backup model.
+        if (typeof body.backupModel === 'string') change.backupModel = body.backupModel.trim().slice(0, 200)
         // A key is replaced only when a new one is typed; an empty string removes it.
         if (typeof body.openrouterKey === 'string') change.openrouterKey = body.openrouterKey.trim().slice(0, 300)
         if (typeof body.anthropicKey === 'string') change.anthropicKey = body.anthropicKey.trim().slice(0, 300)

@@ -1,9 +1,15 @@
 # Buzz Board
 
-Your X timeline as a magazine. Buzz Board reads the timeline you already follow, groups posts into stories, and
-lays them out with headlines, summaries and sections, so you can catch up and stop instead of scrolling.
+**Stop chasing your feeds. Read them like a magazine.**
 
-It runs on your own computer. There is no hosted service and no account with Buzz Board.
+You follow good things in too many places: X, Reddit, YouTube, Hacker News, the news. Keeping up means opening
+each one and scrolling until you lose an hour.
+
+Buzz Board brings them to one page and edits them for you. A built-in AI writer groups everything about the same
+thing into one story, gives it a headline and a summary, and sorts it into the sections you asked for. You scan
+the front page, read what matters, and you are done.
+
+It runs on your own computer. No hosted service, no account, your own choice of AI.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 ![Node 24+](https://img.shields.io/badge/node-24%2B-black.svg)
@@ -55,20 +61,34 @@ Open http://localhost:5173. Without the local server running, the app shows a de
 and one demo desk, AI, beside it.
 When you want your own timeline, follow [Getting started](#getting-started).
 
-## What it does
+## What you get
 
-- **Stories, not posts.** Posts about the same thing become one story with a headline and summary. The source
-  posts are one click away.
-- **Read in place.** Linked articles and long threads open inside the story, formatted for reading.
-- **Your own sections.** Describe sections in plain words, turn them on or off, reorder them, and mute subjects
-  you never want to see. It can suggest sections from your own timeline.
-- **Finite.** Every edition has an end. It marks what is new since your last visit and hides what you have read.
-- **Time budget, saved stories, followed stories, quick read.** Small tools for getting through an edition.
-- **Desks.** A desk follows one subject of your choosing, such as AI or films, across Reddit, X, YouTube,
-  Hacker News and news sites. Each day it makes a fresh edition of what is new, limited to the number of stories
-  you set. See [Desks](#desks).
-- **Your choice of writer.** No model at all, a model on your own machine through Ollama, any model on
-  OpenRouter with your own key, or Claude.
+- **A front page, not a feed.** One lead story, clear secondaries and compact briefs, so the whole edition can
+  be scanned at a glance.
+- **Stories, not posts.** Twenty posts about the same event become one story with a headline and a summary. The
+  original posts sit one click underneath.
+- **Desks for the subjects you care about.** Name a subject, such as AI, films or Formula 1, and its desk gathers
+  what is new each day from Reddit, X, YouTube, Hacker News and news sites, capped at the number of stories you
+  set. See [Desks](#desks).
+- **Your X timeline, edited.** The accounts you already follow, turned into an edition every hour.
+- **Written the way you want.** Describe your sections in plain words, reorder them, and mute subjects you never
+  want to see. It can suggest sections from your own reading.
+- **Read in place.** Linked articles and long threads open inside the story, set for reading.
+- **Explain simply.** One click on an open story gives a plain version: what happened, the terms a newcomer
+  would not know, and why people care. Written when you ask, by the model you chose.
+- **An edition that ends.** It marks what is new since your last visit, hides what you have read, and has a
+  visible last page.
+- **Tools for a busy day.** A time budget (2 minutes, 5 minutes, or all of it), quick read, saved stories, and
+  followed stories that tell you when there is an update.
+- **Laptop and phone layouts, light and dark.** The phone layout is its own composition, not a shrunken desktop.
+
+### Your computer, your AI
+
+- **Runs locally.** Posts, editions and settings stay in a folder on your machine.
+- **Pick the writer.** No AI at all (free, simple grouping), a model on your own computer through Ollama, any
+  model on OpenRouter with your own key, or Claude. See [Choosing who writes the stories](#choosing-who-writes-the-stories).
+- **A backup writer.** With OpenRouter, a second model writes the edition when the first is busy or fails.
+- **You see the cost.** Settings shows an estimated price per edition for every model.
 
 ## Before you use it
 
@@ -129,6 +149,31 @@ there ends the X session in Buzz Board's own Chrome profile; your everyday Chrom
 
 By default the **For you** tab is read. Settings → Sources → X timeline → Manage switches to **Following**.
 
+### As a desktop app
+
+One command instead of two terminals:
+
+```bash
+npm run desktop
+```
+
+It builds the app and opens it in its own window, with the local server running inside it. Closing the window
+keeps Buzz Board in the menu bar, so editions keep being made; **Quit** there ends it. The menu bar icon can
+also open it at login, and a notification says when a new edition is ready.
+
+Stop `npm run serve` before you open it, since both use the same port and the same data.
+
+To install it on a Mac like any other app:
+
+```bash
+npm run desktop:install
+```
+
+That writes `release/Buzz Board-<version>-arm64.dmg` (or `-x64` on an Intel Mac). Open it and drag Buzz Board
+to Applications. The installer is not signed with an Apple Developer ID, so it opens without warnings on the
+Mac that built it, but macOS will block it on another Mac. Run the command again after changing the code,
+and replace the copy in Applications.
+
 ## Desks
 
 A desk is a daily edition about one subject, made from sources beyond your timeline.
@@ -171,12 +216,17 @@ Open **Settings** from the account menu at the top right.
 
 Settings shows an estimated price per edition for each model.
 
+With OpenRouter you can also pick a backup model. It is asked only when the first model fails or is rate
+limited, which free models often are. A free first model with a cheap paid backup costs nothing on most days.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `npm run serve` | Runs the local server: collects every hour and serves the app's data |
 | `npm run dev` | Runs the app |
+| `npm run desktop` | Builds the app and opens it as a desktop app, with the server inside |
+| `npm run desktop:install` | Builds a Mac installer (`.dmg`) into `release/` |
 | `npm run login` | Opens the X sign-in window from the terminal |
 | `npm run collect` | Collects once and writes an edition |
 | `npm run publish-edition` | Writes the whole day's edition again from posts already collected |
@@ -194,6 +244,7 @@ Environment variables, all optional:
 | --- | --- | --- |
 | `BUZZ_BOARD_HOME` | `~/.buzz-board` | Where data, settings and the Chrome profile live |
 | `BUZZ_BOARD_PORT` | `8791` | Port of the local server |
+| `BUZZ_BOARD_STATIC` | not set | Folder of built pages for the server to hand out; the desktop app sets it |
 | `BUZZ_BOARD_INTERVAL` | `60` | Minutes between editions (15 at the least) |
 | `BUZZ_BOARD_CHROME` | found automatically | Path to Chrome, if it is not in a usual place |
 | `BUZZ_BOARD_LAST30DAYS` | `~/.claude/skills/last30days` | Folder of the last30days skill that desks search with |

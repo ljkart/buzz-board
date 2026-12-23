@@ -6,9 +6,10 @@ import { Settings } from './components/Settings'
 import type { QuickPosition } from './components/QuickRead'
 import { Story } from './components/Story'
 import { Watch } from './components/Watch'
-import { allStories, deskId, desks, edition, isNextEdition, signedOut, source } from './data/edition'
+import { allStories, deskId, desks, edition, isNextEdition, serverDown, signedOut, source } from './data/edition'
 import type { Story as StoryData, Video } from './data/edition'
 import { pickForBudget, totalMinutes } from './lib/budget'
+import { notify } from './lib/notify'
 import { store } from './lib/storage'
 import { mayLeave } from './lib/unsaved'
 import { clock, longDate, relativeTime, shortDate } from './lib/time'
@@ -32,8 +33,34 @@ const STATUS_URL = deskId !== null ? `/api/status?desk=${encodeURIComponent(desk
 
 type Theme = 'light' | 'dark'
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
-// A reload while the reader was open leaves its history marker behind; the reader starts closed, so clear it.
-if ((window.history.state as { reader?: boolean } | null)?.reader) window.history.replaceState(null, '')
+
+// ---------- The address says which view and which story are open ----------
+
+type View = 'edition' | 'following' | 'saved' | 'settings'
+
+/** The page's address with some of its parameters changed. Null removes one. */
+function addressWith(changes: Record<string, string | null>): string {
+  const url = new URL(window.location.href)
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) url.searchParams.delete(key)
+    else url.searchParams.set(key, value)
+  }
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+function viewInAddress(): View {
+  const named = new URLSearchParams(window.location.search).get('view')
+  return named === 'following' || named === 'saved' || named === 'settings' ? named : 'edition'
+}
+
+const storyInAddress = () => new URLSearchParams(window.location.search).get('story')
+
+// A reload with no story in the address but the reader's history marker left behind: the reader starts closed.
+if ((window.history.state as { reader?: boolean } | null)?.reader && !storyInAddress()) {
+  window.history.replaceState(null, '', addressWith({}))
+}
+
+const VIEW_TITLES: Record<View, string> = { edition: '', following: 'Following', saved: 'Saved', settings: 'Settings' }
 
 function loadTheme(): Theme | null {
   const stored = store.get(THEME_KEY)
@@ -217,7 +244,22 @@ function useColumns(): number {
   return columns
 }
 
-type View = 'edition' | 'following' | 'saved' | 'settings'
+/** What a browser says when the local server is not there. Safari says “Load failed”. */
+const OFFLINE = /fetch|load failed|network/i
+
+/** The story the page was opened on, from its address. One that is no longer kept leaves the address. */
+const OPENED_STORY = (() => {
+  const id = storyInAddress()
+  if (!id) return null
+  if (allStories(edition).some((story) => story.id === id) || id in loadSavedCopies()) {
+    // Opened from a link, it counts as read, like a story opened from the page.
+    const read = loadRead()
+    if (!read.includes(id)) storeRead([...read, id])
+    return id
+  }
+  window.history.replaceState(null, '', addressWith({ story: null }))
+  return null
+})()
 
 export default function App() {
   const [lastRead, setLastRead] = useState(loadLastRead)
@@ -233,10 +275,10 @@ export default function App() {
   // Read stories leave the edition unless the reader asks to see them.
   const [showRead, setShowRead] = useState(false)
   // The stories the reader steps through, fixed when it opens so the list does not shrink while reading.
-  const [readerIds, setReaderIds] = useState<string[] | null>(null)
+  const [readerIds, setReaderIds] = useState<string[] | null>(OPENED_STORY ? [OPENED_STORY] : null)
   const [saved, setSaved] = useState(loadSaved)
   const [savedCopies, setSavedCopies] = useState(loadSavedCopies)
-  const [view, setView] = useState<View>('edition')
+  const [view, setView] = useState<View>(viewInAddress)
   // A new user has a running server but no X account yet.
   const [needsAccount, setNeedsAccount] = useState(false)
   // Whose timeline this is, for the masthead.
@@ -338,23 +380,38 @@ export default function App() {
     [everyStory],
   )
 
+  // An Undo pressed later must act on the lists as they are then, not as they were when the notice appeared.
+  const latest = useRef<{ toggleFollow: (id: string, quiet?: boolean) => void; toggleSaved: (id: string, quiet?: boolean) => void } | null>(
+    null,
+  )
+
   const toggleFollow = useCallback(
-    (id: string) => {
+    (id: string, quiet = false) => {
       const story = everyStory.find((s) => s.id === id) ?? savedCopies[id]
-      setFollowing((current) => {
-        const next = { ...current }
-        if (next[id]) delete next[id]
-        else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
-        else return current
-        store.set(FOLLOWING_KEY, JSON.stringify(next))
-        return next
-      })
+      const was = following[id]
+      if (!was && !story) return
+      const next = { ...following }
+      if (was) delete next[id]
+      else if (story) next[id] = { seenAt: story.updatedAt, title: story.topic ?? story.headline }
+      store.set(FOLLOWING_KEY, JSON.stringify(next))
+      setFollowing(next)
+      if (quiet) return
+      const restore = () =>
+        setFollowing((current) => {
+          if (!was || current[id]) return current
+          const back = { ...current, [id]: was }
+          store.set(FOLLOWING_KEY, JSON.stringify(back))
+          return back
+        })
+      // A followed story may no longer be in any edition, so stopping is undone from the record itself.
+      const undo = { label: 'Undo', run: was ? restore : () => latest.current?.toggleFollow(id, true) }
+      notify(was ? 'No longer following this story.' : 'Following. Its updates appear under Following.', { action: undo })
     },
-    [everyStory, savedCopies],
+    [everyStory, savedCopies, following],
   )
 
   const toggleSaved = useCallback(
-    (id: string) => {
+    (id: string, quiet = false) => {
       const saving = !saved.includes(id)
       const next = saving ? [id, ...saved] : saved.filter((s) => s !== id)
       store.set(SAVED_KEY, JSON.stringify(next))
@@ -368,9 +425,15 @@ export default function App() {
       if (!saving && !beingRead) delete copies[id]
       storeSavedCopies(copies)
       setSavedCopies(copies)
+      if (quiet) return
+      const undo = { label: 'Undo', run: () => latest.current?.toggleSaved(id, true) }
+      notify(saving ? 'Saved. It is kept under Saved.' : 'Removed from Saved.', { action: undo })
     },
     [saved, savedCopies, everyStory, readerIds],
   )
+  useEffect(() => {
+    latest.current = { toggleFollow, toggleSaved }
+  }, [toggleFollow, toggleSaved])
 
   useEffect(() => {
     const onChange = () => setSystemIsDark(systemDark.matches)
@@ -385,15 +448,29 @@ export default function App() {
     setTheme(next)
     store.set(THEME_KEY, next)
     document.documentElement.style.colorScheme = next
+    // The browser's own bar follows the chosen theme, not the system's.
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
+      meta.removeAttribute('media')
+      meta.content = next === 'dark' ? '#12110c' : '#f8f6ee'
+    })
   }
 
   const show = (next: View) => {
     // Leaving Settings with unsaved section edits asks first.
     if (view === 'settings' && next !== 'settings' && !mayLeave()) return
+    // Each view has its own address, so Back steps between views and a reload stays where you were.
+    if (next !== viewInAddress() || storyInAddress()) {
+      window.history.pushState(null, '', addressWith({ view: next === 'edition' ? null : next, story: null }))
+    }
     setView(next)
     setReaderIds(null)
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
+
+  useEffect(() => {
+    const base = 'Buzz Board'
+    document.title = VIEW_TITLES[view] ? `${VIEW_TITLES[view]} · ${base}` : base
+  }, [view])
 
   // Escape leaves Settings. In a field it first lets go of the field, so a slip does not lose the page.
   useEffect(() => {
@@ -406,6 +483,7 @@ export default function App() {
         return
       }
       if (!mayLeave()) return
+      window.history.pushState(null, '', addressWith({ view: null, story: null }))
       setView('edition')
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
@@ -418,9 +496,15 @@ export default function App() {
     readerOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setReaderIds(list.map((s) => s.id))
     setQuick({ filter: 'all', index })
-    // The browser's Back button closes the reader.
-    window.history.pushState({ reader: true }, '')
+    // The browser's Back button closes the reader, and the open story has its own address.
+    window.history.pushState({ reader: true }, '', addressWith({ story: list[index]?.id ?? null }))
   }
+
+  // The reader moves on to another story: the address follows, without adding a step to Back.
+  const followStory = useCallback((id: string) => {
+    if (storyInAddress() === id) return
+    window.history.replaceState(window.history.state, '', addressWith({ story: id }))
+  }, [])
 
   // Where the keyboard was when the reader opened, so closing it puts you back there.
   const readerOpener = useRef<HTMLElement | null>(null)
@@ -444,6 +528,8 @@ export default function App() {
     if (readerIds === null) return
     leaveReader()
     if ((window.history.state as { reader?: boolean } | null)?.reader) window.history.back()
+    // Opened from a link, there is no step to go back to: the story just leaves the address.
+    else window.history.replaceState(null, '', addressWith({ story: null }))
   }
 
   // Quick read runs through what you have not read yet.
@@ -474,11 +560,18 @@ export default function App() {
     store.set(WATCHED_KEY, JSON.stringify(next.slice(-300)))
   }
   const toggleSavedVideo = (video: Video) => {
-    const next = savedVideos.some((other) => other.id === video.id)
-      ? savedVideos.filter((other) => other.id !== video.id)
-      : [video, ...savedVideos]
+    const had = savedVideos.some((other) => other.id === video.id)
+    const next = had ? savedVideos.filter((other) => other.id !== video.id) : [video, ...savedVideos]
     setSavedVideos(next)
     store.set(SAVED_VIDEOS_KEY, JSON.stringify(next))
+    const undo = () =>
+      setSavedVideos((current) => {
+        const rest = current.filter((other) => other.id !== video.id)
+        const back = had ? [video, ...rest] : rest
+        store.set(SAVED_VIDEOS_KEY, JSON.stringify(back))
+        return back
+      })
+    notify(had ? 'Video removed from Saved.' : 'Video saved. It is kept under Saved.', { action: { label: 'Undo', run: undo } })
   }
   const savedVideoIds = savedVideos.map((video) => video.id)
   const toggleWatched = (id: string) =>
@@ -486,15 +579,35 @@ export default function App() {
 
   /** From a story card: read without opening it, or unread again. */
   const toggleRead = (id: string) => {
-    if (!read.includes(id)) return markStoryRead(id)
-    const next = read.filter((other) => other !== id)
-    setRead(next)
-    storeRead(next)
+    const unread = () =>
+      setRead((current) => {
+        const next = current.filter((other) => other !== id)
+        storeRead(next)
+        return next
+      })
+    if (read.includes(id)) return unread()
+    markStoryRead(id)
+    // The card leaves the page at once, so a slip needs a way back in reach.
+    notify('Marked as read.', { action: { label: 'Undo', run: unread } })
   }
 
   const markRead = () => {
     const all = everyStory.map((s) => s.id)
-    setUndoTo({ lastRead, read, watched })
+    const before = { lastRead, read, watched }
+    notify('Edition marked as read.', {
+      action: {
+        label: 'Undo',
+        run: () => {
+          setLastRead(before.lastRead)
+          setRead(before.read)
+          keepWatched(before.watched)
+          store.set(LAST_READ_KEY, before.lastRead)
+          storeRead(before.read)
+          setUndoTo(null)
+        },
+      },
+    })
+    setUndoTo(before)
     keepWatched([...new Set([...watched, ...videos.map((video) => video.id)])])
     setLastRead(edition.updatedAt)
     setRead(all)
@@ -503,11 +616,25 @@ export default function App() {
   }
 
   const readerOpen = readerIds !== null
+  // Back and Forward: the page follows the address.
+  const followAddress = useRef<() => void>(() => undefined)
   useEffect(() => {
-    if (!readerOpen) return
-    window.addEventListener('popstate', leaveReader)
-    return () => window.removeEventListener('popstate', leaveReader)
-  }, [readerOpen, leaveReader])
+    followAddress.current = () => {
+      setView(viewInAddress())
+      const id = storyInAddress()
+      const story = id ? findStory(id) : undefined
+      if (story && !readerOpen) {
+        setReaderIds([story.id])
+        setQuick({ filter: 'all', index: 0 })
+      } else if (!story && readerOpen) leaveReader()
+    }
+  })
+  useEffect(() => {
+    const onPop = () => followAddress.current()
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
 
   // Ask the local server now and then whether a newer edition is out. It is offered, never swapped in mid-read.
   useEffect(() => {
@@ -585,18 +712,37 @@ export default function App() {
   const isEmpty = demo === 'empty' || source === 'empty'
   const isSignedOut = demo === 'signed-out' || accountSignedOut
   const [searching, setSearching] = useState(false)
-  const searchDeskNow = () => {
+  const [rewriting, setRewriting] = useState(false)
+  // What the server is making right now: a desk's name, 'timeline', null when idle, undefined until it has answered.
+  const [making, setMaking] = useState<string | null | undefined>(undefined)
+  const makingThis = making !== null && making !== undefined && making === (ON_DESK ? DESK_NAME : 'timeline')
+  const makingOther = making !== null && making !== undefined && !makingThis
+  const searchDeskNow = async () => {
     if (deskId === null) return
     setSearching(true)
-    void fetch(`/api/desks/${encodeURIComponent(deskId)}/refresh`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    }).catch(() => undefined)
+    try {
+      const response = await fetch(`/api/desks/${encodeURIComponent(deskId)}/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        throw new Error(body.error ?? 'The search could not be started.')
+      }
+      setMaking(DESK_NAME)
+      notify(`Searching for ${DESK_NAME} now. Progress is shown at the top of the page.`)
+    } catch (error) {
+      notify(error instanceof Error && !OFFLINE.test(error.message) ? error.message : 'The local server did not answer.', {
+        kind: 'error',
+      })
+    } finally {
+      setSearching(false)
+    }
   }
 
   const viewTabs = (className: string) => (
-    <nav className={className} aria-label="Views">
+    <nav className={className} aria-label="Views" key="views">
       <button type="button" aria-current={view === 'edition' ? 'page' : undefined} onClick={() => show('edition')}>
         <Newspaper size={18} strokeWidth={2} aria-hidden="true" />
         Edition
@@ -629,6 +775,20 @@ export default function App() {
 
   return (
     <div className="page" id="top">
+      <a
+        className="skip-link"
+        href="#stories"
+        onClick={(event) => {
+          event.preventDefault()
+          const main = document.querySelector<HTMLElement>('main')
+          if (!main) return
+          main.tabIndex = -1
+          main.focus({ preventScroll: true })
+          main.scrollIntoView({ block: 'start' })
+        }}
+      >
+        Skip to the stories
+      </a>
       <header className="masthead">
         <p className="masthead__date">
           <time dateTime={mastheadDate.slice(0, 10)}>
@@ -641,7 +801,9 @@ export default function App() {
         <div className="masthead__edition">
           <span>
             {isEmpty
-              ? 'First edition in progress'
+              ? makingThis
+                ? 'First edition in progress'
+                : 'No edition yet'
               : `${source === 'demo' ? 'Demo edition · ' : ''}${ON_DESK ? `${DESK_NAME} desk · ` : ''}Updated ${clock(edition.updatedAt)}`}
           </span>
           <div className="masthead__tools">
@@ -699,7 +861,7 @@ export default function App() {
           </div>
         )}
         {!isEmpty && view !== 'settings' && (
-          <p className="status" role="status">
+          <p className="status">
             {newerEdition && (
               <button type="button" className="button status__newer" onClick={() => window.location.reload()}>
                 New edition ready
@@ -707,8 +869,11 @@ export default function App() {
             )}
             {newCount > 0 ? (
               <>
-                <mark className="new new--count">{newCount} new</mark>
-                <span className="status__long">since you last read at {clock(lastRead)}</span>
+                {/* Only the count is announced when it changes, not the buttons beside it. */}
+                <span className="status__live" role="status">
+                  <mark className="new new--count">{newCount} new</mark>
+                  <span className="status__long">since you last read at {clock(lastRead)}</span>
+                </span>
                 {readToggle}
                 <button type="button" className="text-button status__mark" onClick={markRead}>
                   <CheckCheck size={16} strokeWidth={2.25} aria-hidden="true" />
@@ -717,7 +882,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <span>
+                <span role="status">
                   Nothing new<span className="status__long"> since you read at {clock(lastRead)}</span>.
                 </span>
                 {readToggle}
@@ -740,7 +905,7 @@ export default function App() {
       {deskList.length > 0 && (
         <nav className="desks" aria-label="Desks">
           <a href="./" aria-current={ON_DESK ? undefined : 'page'}>
-            My timeline
+            Your timeline
           </a>
           {deskList.map((desk) => (
             <a href={`?desk=${encodeURIComponent(desk.id)}`} key={desk.id} aria-current={desk.id === deskId ? 'page' : undefined}>
@@ -753,10 +918,14 @@ export default function App() {
       {source !== 'demo' && (
         <EditionProgress
           desk={deskId}
+          onMaking={setMaking}
           onFinished={(updatedAt) => {
             if (!updatedAt) return
             if (source === 'empty') window.location.reload()
-            else if (updatedAt > edition.updatedAt) setNewerEdition(true)
+            else if (updatedAt > edition.updatedAt) {
+              setNewerEdition(true)
+              notify('A new edition is ready.', { action: { label: 'Show it', run: () => window.location.reload() } })
+            }
           }}
         />
       )}
@@ -770,20 +939,37 @@ export default function App() {
         </p>
       )}
 
+      {serverDown && view !== 'settings' && (
+        <p className="notice" role="alert">
+          Buzz Board’s server is not running, so this is the demo edition, not yours. Your own saved stories are
+          untouched. Start the server with <code>npm run serve</code>, then try again.
+          <button type="button" className="text-button" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </p>
+      )}
+
       {edition.unwritten && view === 'edition' && source !== 'demo' && (
         <p className="notice">
           This edition is not summarised. The model failed, so each story shows its posts’ own words.
           <button
             type="button"
             className="text-button"
+            disabled={rewriting || searching}
             onClick={() => {
-              if (ON_DESK) return searchDeskNow()
-              void fetch('/api/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(
-                () => undefined,
-              )
+              if (ON_DESK) return void searchDeskNow()
+              setRewriting(true)
+              fetch('/api/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+                .then(async (response) => {
+                  if (response.ok) return notify('Writing the edition again. Progress is shown at the top of the page.')
+                  const body = (await response.json().catch(() => ({}))) as { error?: string }
+                  notify(body.error ?? 'The edition could not be started.', { kind: 'error' })
+                })
+                .catch(() => notify('The local server did not answer.', { kind: 'error' }))
+                .finally(() => setRewriting(false))
             }}
           >
-            Write it again
+            {rewriting ? 'Starting…' : 'Write it again'}
           </button>
         </p>
       )}
@@ -799,16 +985,33 @@ export default function App() {
         <main className="empty">
           {ON_DESK ? (
             <>
-              <h2 className="empty__title">The first {DESK_NAME} edition is being put together.</h2>
+              <h2 className="empty__title">
+                {makingThis
+                  ? `The first ${DESK_NAME} edition is being put together.`
+                  : `There is no ${DESK_NAME} edition yet.`}
+              </h2>
               <p className="empty__text">
-                {DESK?.error ??
-                  'Buzz Board searches Reddit, X, YouTube, Hacker News and news sites for this desk, then writes the stories. It takes a few minutes, and the edition appears here by itself.'}
+                {makingThis
+                  ? 'Buzz Board is searching Reddit, X, YouTube, Hacker News and news sites for this desk, then writes the stories. The line at the top of the page shows each step. It takes a few minutes, and the edition appears here by itself.'
+                  : makingOther
+                    ? `Buzz Board is making ${making === 'timeline' ? 'your timeline’s edition' : `the ${making} edition`} right now, one at a time. Search for this desk when that is done.`
+                    : (DESK?.error ??
+                      `Nothing is being made for this desk right now.${
+                        DESK ? ` Its edition is made once a day, by ${String(DESK.hour).padStart(2, '0')}:00.` : ''
+                      } Search now to make it straight away; it takes a few minutes.`)}
               </p>
-              <p>
-                <button type="button" className="button" disabled={searching} onClick={searchDeskNow}>
-                  {searching ? 'Searching…' : 'Search now'}
-                </button>
-              </p>
+              {!makingThis && (
+                <p>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={searching || makingOther}
+                    onClick={() => void searchDeskNow()}
+                  >
+                    {searching ? 'Starting…' : 'Search now'}
+                  </button>
+                </p>
+              )}
             </>
           ) : needsAccount ? (
             <>
@@ -825,9 +1028,13 @@ export default function App() {
             </>
           ) : (
             <>
-          <h2 className="empty__title">Your first edition is being put together.</h2>
+          <h2 className="empty__title">
+            {makingThis || making === undefined ? 'Your first edition is being put together.' : 'There is no edition yet.'}
+          </h2>
           <p className="empty__text">
-            {source === 'empty'
+            {!makingThis && making !== undefined
+              ? 'Nothing is being made right now. Buzz Board reads your timeline every hour, and the first edition appears here by itself.'
+              : source === 'empty'
               ? 'Buzz Board is reading your timeline now. The first edition appears here by itself in a few minutes, and a new one arrives every hour after that.'
               : `Buzz Board is reading your timeline now. It needs about an hour of posts to group them into stories, so the first edition will be ready at ${clock(edition.nextRefreshAt)}. After that, a new one arrives every 30 minutes.`}
           </p>
@@ -920,7 +1127,7 @@ export default function App() {
 
           <main className="saved">
             <header className="section__head">
-              <h2>Saved for later</h2>
+              <h2>Saved</h2>
               <p>
                 {savedStories.length} {savedStories.length === 1 ? 'story' : 'stories'}
                 {savedVideos.length > 0 && ` · ${savedVideos.length} ${savedVideos.length === 1 ? 'video' : 'videos'}`}
@@ -930,7 +1137,7 @@ export default function App() {
               <div className="saved__empty">
                 <p className="saved__empty-title">Nothing saved yet.</p>
                 <p className="saved__empty-text">
-                  Tap the bookmark on any story or video to keep it here after today’s edition has gone. Saved
+                  Use the bookmark on any story or video to keep it here after today’s edition has gone. Saved
                   items stay until you remove them.
                 </p>
                 <button type="button" className="button" onClick={() => show('edition')}>
@@ -968,7 +1175,7 @@ export default function App() {
       ) : (
         <>
           <div className="jump">
-            <nav className="jump__sections" aria-label="Sections">
+            <nav className="jump__sections" aria-label="Sections" key="sections">
               {topStories.length > 0 && (
                 <a href="#top-stories">Top</a>
               )}
@@ -1212,7 +1419,7 @@ export default function App() {
                     className={activeBudget === null ? 'button' : 'text-button'}
                     onClick={markRead}
                   >
-                    Mark edition as read
+                    Mark all as read
                   </button>
                 )}
                 <a href="#top" className="text-button">
@@ -1246,8 +1453,9 @@ export default function App() {
           onFollow={toggleFollow}
           onRead={markStoryRead}
           onExit={exitReader}
+          onStory={followStory}
           onShowSaved={() => {
-            window.history.replaceState(null, '')
+            window.history.replaceState(null, '', addressWith({ story: null }))
             show('saved')
           }}
         />
